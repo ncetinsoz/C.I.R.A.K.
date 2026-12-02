@@ -223,7 +223,7 @@ class LLDPCdpTest(BaseTest):
 
         if self.simulate:
             info = self._get_simulated_info()
-            summary = f"[{info.protocol}] {info.system_name} | Port: {info.port_id} | VLAN: {info.vlan_id or 'Untagged'}"
+            summary = f"[{info.protocol}] {info.system_name} | Port: {info.port_id} | VLAN: {info.vlan_id or 'Bilinmiyor / Etiketsiz'}"
             return self._create_result(
                 status=TestStatus.PASSED,
                 start_time=start_time,
@@ -237,7 +237,7 @@ class LLDPCdpTest(BaseTest):
             proto = cached.get("protocol", "CDP/LLDP")
             summary = (
                 f"[{proto}] {cached['system_name']} | Port: {cached['port_id']} "
-                f"| VLAN: {cached.get('vlan_id') or 'Untagged'}"
+                f"| VLAN: {cached.get('vlan_id') or 'Bilinmiyor / Etiketsiz'}"
             )
             status = TestStatus.WARNING if cached.get("is_unauthorized_switch") else TestStatus.PASSED
             return self._create_result(
@@ -255,7 +255,7 @@ class LLDPCdpTest(BaseTest):
                 info.protocol = f"{info.protocol} + 802.1X NAC"
             summary = (
                 f"[{info.protocol}] {info.system_name or info.vendor} | Port: {info.port_id or 'Bekleniyor'} "
-                f"| VLAN: {info.vlan_id or 'Untagged'}"
+                f"| VLAN: {info.vlan_id or 'Bilinmiyor / Etiketsiz'}"
             )
             status = TestStatus.WARNING if info.is_unauthorized_switch else TestStatus.PASSED
             return self._create_result(
@@ -300,24 +300,26 @@ class LLDPCdpTest(BaseTest):
                 "error": "No CDP/LLDP frames detected in listen window",
                 "gateway_mac": gw_mac or "",
                 "vendor": NetworkDetector.identify_mac_vendor(gw_mac)[0] if gw_mac else "Bilinmiyor",
+                "vlan_id": None,
+                "vlan_name": "Bilinmiyor / Etiketsiz",
             }
         )
 
     def _get_simulated_info(self) -> LLDPInfo:
         return LLDPInfo(
-            chassis_id="94:33:d8:2a:01:ef",
-            system_name="Catalyst-9300",
-            system_description="Cisco Catalyst 9300-24T",
-            software_version="Cisco IOS-XE 17.09.04a (UNIVERSALK9)",
-            port_id="Gi1/0/24",
-            port_description="Kenar Switch Port 24",
-            vlan_id=102,
-            vlan_name="Kampus-Veri",
-            management_ip="10.20.0.254",
+            chassis_id="00:00:5e:00:53:10",
+            system_name="access-sw-01.campus.example",
+            system_description="Generic L2/L3 Managed Switch 24P",
+            software_version="Generic Switch OS 1.0 (Simulation)",
+            port_id="Port-1/0/24",
+            port_description="Access Port 24",
+            vlan_id=100,
+            vlan_name="DATA-VLAN",
+            management_ip="192.0.2.254",
             ttl=180,
-            protocol="CDP",
-            vendor="Cisco Systems",
-            capabilities="Switch, IGMP",
+            protocol="LLDP",
+            vendor="IANA Documentation (RFC 7042)",
+            capabilities="Switch",
             is_unauthorized_switch=False,
         )
 
@@ -499,7 +501,7 @@ class LLDPCdpTest(BaseTest):
                         info.software_version = sw_clean or raw_ver.splitlines()[0][:64]
                         if not info.system_description:
                             info.system_description = info.software_version
-                elif field_type == 0x0006:  # Platform / Hardware Model (e.g. cisco WS-C2960X-24TS-L)
+                elif field_type == 0x0006:  # Platform / Hardware Model TLV
                     platform = val.decode("utf-8", errors="ignore").strip("\x00").strip()
                     if platform:
                         if " runs on " in platform.lower():

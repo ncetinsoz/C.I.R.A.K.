@@ -3,7 +3,7 @@ System & Network Configuration Manager for Ç.I.R.A.K. (LinkRunner AT 2000 Grade
 Handles:
   1. IP Mode: DHCP vs Static IPv4 (IP, CIDR Prefix, Gateway, DNS)
   2. Layer 2: IEEE 802.1Q VLAN Tagging & Hardware MAC Address Override
-  3. Time & NTP Synchronization (Default: time.deu.edu.tr via RFC 4330 SNTPv4 + timedatectl)
+  3. Time & NTP Synchronization (Default: ntp.campus.example via RFC 4330 SNTPv4 + timedatectl)
   4. UI Theme Persistence (Dark Industrial default vs Soft Light)
 Security: Strict input validation (ipaddress, regex) and shell=False subprocess execution.
 """
@@ -32,26 +32,27 @@ _IFACE_REGEX = re.compile(r"^[a-zA-Z0-9._\-]{1,15}$")
 
 @dataclass
 class CirakSettings:
-    """Persistent configuration state for the handheld analyzer."""
+    """Persistent configuration state for the handheld analyzer (never stores plaintext passwords)."""
     ip_mode: str = "dhcp"                 # "dhcp" or "static"
-    static_ip: str = "194.27.65.131"
+    static_ip: str = "192.0.2.10"
     subnet_prefix: int = 24
-    gateway: str = "194.27.65.1"
-    dns_server: str = "193.140.151.224"
+    gateway: str = "192.0.2.1"
+    dns_server: str = "198.51.100.53"
     vlan_enabled: bool = False
     vlan_id: int = 100                    # 1 .. 4094
     custom_mac_enabled: bool = False
     custom_mac: str = ""
-    ntp_server: str = config.DEFAULT_NTP_SERVER
+    ntp_server: str = "ntp.campus.example"
     ntp_enabled: bool = True
     theme: str = config.THEME_DARK
     profile_name: str = config.DEFAULT_PROFILE
     snmp_community: str = "public"
     wifi_ssid: str = "eduroam"
-    wifi_auth_mode: str = "eap"           # "eap" (802.1X eduroam), "psk" (WPA2/WPA3), "open"
-    wifi_eap_method: str = "ttls"         # "ttls" (DEÜ Varsayılan) or "peap"
-    wifi_phase2_auth: str = "pap"         # "pap" (DEÜ TTLS Varsayılan) or "mschapv2"
-    wifi_identity: str = ""               # e.g. ad.soyad@deu.edu.tr or ogrencino@ogr.deu.edu.tr
+    wifi_auth_mode: str = "eap"           # "eap" (802.1X), "psk" (WPA2/WPA3), "open"
+    wifi_eap_method: str = "ttls"         # "ttls" or "peap"
+    wifi_phase2_auth: str = "pap"         # "pap" or "mschapv2"
+    wifi_identity: str = ""               # e.g. kullanici@campus.example
+    wifi_domain_suffix: str = ""          # Optional RADIUS TLS domain suffix e.g. radius.campus.example
 
 
 class SettingsManager:
@@ -86,6 +87,8 @@ class SettingsManager:
             try:
                 raw = json.loads(self.settings_path.read_text(encoding="utf-8"))
                 for k, v in raw.items():
+                    if "password" in k.lower() or "psk" in k.lower():
+                        continue
                     if hasattr(defaults, k):
                         setattr(defaults, k, v)
             except Exception:
@@ -98,8 +101,11 @@ class SettingsManager:
             self.settings = settings
         try:
             self.settings_path.parent.mkdir(parents=True, exist_ok=True)
+            data = asdict(self.settings)
+            data.pop("password", None)
+            data.pop("wifi_password", None)
             self.settings_path.write_text(
-                json.dumps(asdict(self.settings), indent=2, ensure_ascii=False),
+                json.dumps(data, indent=2, ensure_ascii=False),
                 encoding="utf-8"
             )
             os.chmod(self.settings_path, 0o600)
@@ -170,7 +176,8 @@ class SettingsManager:
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
                 text=True,
-                timeout=1.5
+                timeout=1.5,
+                shell=False,
             )
             if res.returncode == 0 and ":" in res.stdout:
                 perm = res.stdout.split(":", 1)[1].strip().lower()
@@ -273,10 +280,10 @@ class SettingsManager:
 
     def sync_ntp_time(self, server: Optional[str] = None) -> Tuple[bool, str]:
         """
-        Query NTP server (default: time.deu.edu.tr) using RFC 4330 SNTPv4 over UDP 123,
+        Query NTP server (default: ntp.campus.example) using RFC 4330 SNTPv4 over UDP 123,
         enable systemd-timesyncd if available, and synchronize system clock.
         """
-        target_server = (server or self.settings.ntp_server or config.DEFAULT_NTP_SERVER).strip()
+        target_server = (server or self.settings.ntp_server or "ntp.campus.example").strip()
         if not self.validate_hostname(target_server):
             return False, f"Geçersiz NTP sunucu adresi: {target_server}"
 

@@ -133,7 +133,7 @@ class SNMPClient:
                     query_time_ms=(time.perf_counter() - t0) * 1000.0,
                     error_message=(
                         f"{self.target_ip} adresinden SNMPv2c yanıtı alınamadı "
-                        f"(Community: '{self.community}' hatalı veya UDP/161 kapalı)."
+                        "(Topluluk dizgisi hatalı veya UDP/161 erişime kapalı)."
                     ),
                 )
 
@@ -504,23 +504,23 @@ class SNMPClient:
 
     def _get_simulated_report(self, t0: float) -> SNMPSwitchReport:
         sim_ports = [
-            SNMPPortInfo(1, "Gi1/0/1", "UP", "UP", 1000, "Uplink-Core-Fiber", 0, 0),
-            SNMPPortInfo(2, "Gi1/0/2", "UP", "UP", 1000, "AP-Kutuphane-Kat1", 0, 0),
-            SNMPPortInfo(3, "Gi1/0/3", "UP", "DOWN", 0, "Oda-104-Data", 0, 0),
-            SNMPPortInfo(4, "Gi1/0/4", "ADMIN-DOWN", "DOWN", 0, "Kapatildi-ErrDisable", 14, 0),
-            SNMPPortInfo(5, "Gi1/0/5", "UP", "UP", 1000, "CIRAK-Test-Portu", 0, 0),
-            SNMPPortInfo(6, "Gi1/0/6", "ADMIN-DOWN", "DOWN", 0, "Misafir-Pasif-Port", 0, 0),
-            SNMPPortInfo(7, "Gi1/0/7", "UP", "DOWN", 0, "Lab-PC-07", 0, 0),
-            SNMPPortInfo(8, "Gi1/0/8", "UP", "UP", 100, "IP-Telefon-108", 0, 0),
+            SNMPPortInfo(1, "Port-1/0/1", "UP", "UP", 1000, "Uplink-Core-01", 0, 0),
+            SNMPPortInfo(2, "Port-1/0/2", "UP", "UP", 1000, "Access-AP-01", 0, 0),
+            SNMPPortInfo(3, "Port-1/0/3", "UP", "DOWN", 0, "Workstation-03", 0, 0),
+            SNMPPortInfo(4, "Port-1/0/4", "ADMIN-DOWN", "DOWN", 0, "Disabled-ErrDisable", 14, 0),
+            SNMPPortInfo(5, "Port-1/0/5", "UP", "UP", 1000, "CIRAK-Test-Port", 0, 0),
+            SNMPPortInfo(6, "Port-1/0/6", "ADMIN-DOWN", "DOWN", 0, "Unused-Port-06", 0, 0),
+            SNMPPortInfo(7, "Port-1/0/7", "UP", "DOWN", 0, "Workstation-07", 0, 0),
+            SNMPPortInfo(8, "Port-1/0/8", "UP", "UP", 100, "VoIP-Phone-08", 0, 0),
         ]
         return SNMPSwitchReport(
-            target_ip=self.target_ip or "194.27.65.2",
+            target_ip=self.target_ip or "192.0.2.2",
             community=self.community,
             reachable=True,
-            sys_name="DEU-SW-2960X-K1",
-            sys_descr="Cisco IOS Software, C2960X Software (C2960X-UNIVERSALK9-M), Version 15.2(7)E4",
+            sys_name="access-sw-01.campus.example",
+            sys_descr="Generic Enterprise L2/L3 Managed Switch, NOS 1.0 (Simulation)",
             uptime_str="42 gün, 11 sa, 18 dk",
-            location="DEÜ Mühendislik Sistem Odası K1",
+            location="Bina-A Sistem Odası",
             temperature_c=41,
             cpu_load_pct=12,
             ports=sim_ports,

@@ -18,17 +18,17 @@ class DNSTest(BaseTest):
 
     def __init__(
         self,
-        domain: str = config.DEFAULT_DNS_TARGET,
+        domain: str = "example.org",
         interface: Optional[str] = None,
         simulate: bool = False,
     ):
         iface = interface or NetworkDetector.get_active_interface()
         super().__init__(name="5. DNS Çözümleme", interface=iface, simulate=simulate)
-        self.domain = domain
+        self.domain = domain or "example.org"
 
     def get_configured_dns_servers(self) -> List[str]:
         if self.simulate:
-            return ["10.20.0.10", "10.20.0.11"]
+            return ["198.51.100.10", "198.51.100.11"]
         servers = NetworkDetector.get_dns_servers()
         return servers or ["Sistem DNS"]
 
@@ -46,7 +46,7 @@ class DNSTest(BaseTest):
                 summary=summary,
                 details={
                     "domain": self.domain,
-                    "resolved_ip": "10.20.5.15",
+                    "resolved_ip": "198.51.100.15",
                     "latency_ms": 4.2,
                     "dns_server": primary_dns,
                 }
@@ -71,27 +71,28 @@ class DNSTest(BaseTest):
                 }
             )
         except socket.gaierror as e:
-            # Try fallback domain (e.g. google.com if campus domain failed)
-            try:
-                t_fallback = time.perf_counter()
-                resolved_ip = socket.gethostbyname("google.com")
-                latency_ms = (time.perf_counter() - t_fallback) * 1000.0
-                summary = f"Sorgu: google.com -> {resolved_ip} ({latency_ms:.1f} ms)"
-                return self._create_result(
-                    status=TestStatus.PASSED,
-                    start_time=start_time,
-                    summary=summary,
-                    details={
-                        "domain": "google.com",
-                        "resolved_ip": resolved_ip,
-                        "latency_ms": round(latency_ms, 2),
-                        "dns_server": primary_dns,
-                    }
-                )
-            except Exception:
-                return self._create_result(
-                    status=TestStatus.FAILED,
-                    start_time=start_time,
-                    summary=f"DNS Çözümlenemedi ({self.domain}): {e.strerror}",
-                    details={"domain": self.domain, "error": str(e), "dns_server": primary_dns}
-                )
+            if self.domain != "example.com":
+                try:
+                    t_fallback = time.perf_counter()
+                    resolved_ip = socket.gethostbyname("example.com")
+                    latency_ms = (time.perf_counter() - t_fallback) * 1000.0
+                    summary = f"Sorgu: example.com -> {resolved_ip} ({latency_ms:.1f} ms)"
+                    return self._create_result(
+                        status=TestStatus.WARNING,
+                        start_time=start_time,
+                        summary=summary,
+                        details={
+                            "domain": "example.com",
+                            "resolved_ip": resolved_ip,
+                            "latency_ms": round(latency_ms, 2),
+                            "dns_server": primary_dns,
+                        }
+                    )
+                except Exception:
+                    pass
+            return self._create_result(
+                status=TestStatus.FAILED,
+                start_time=start_time,
+                summary=f"DNS Çözümlenemedi ({self.domain}): {e.strerror}",
+                details={"domain": self.domain, "error": str(e), "dns_server": primary_dns}
+            )

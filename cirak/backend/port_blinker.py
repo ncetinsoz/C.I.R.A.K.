@@ -60,39 +60,29 @@ class PortBlinker:
         return self._is_blinking
 
     def _blink_worker(self, duration_sec: int):
-        """Worker thread executing safe LED pulse cycles."""
+        """Worker thread executing non-disruptive PHY LED identification via ethtool -p only."""
+        safe_duration = max(1, int(duration_sec))
         start = time.time()
 
-        # Non-disruptive hardware PHY LED identify via ethtool -p
+        # Non-disruptive hardware PHY LED identify via ethtool -p only
         proc = None
         if not self.simulate:
             try:
                 proc = subprocess.Popen(
-                    ["ethtool", "-p", self.interface, str(duration_sec)],
+                    ["ethtool", "-p", self.interface, str(safe_duration)],
                     stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL
+                    stderr=subprocess.DEVNULL,
+                    shell=False,
                 )
             except Exception:
-                pass
+                proc = None
 
         led_state = False
-        while self._is_blinking and (time.time() - start) < duration_sec:
+        while self._is_blinking and (time.time() - start) < safe_duration:
             led_state = not led_state
             if self._tick_callback:
                 try:
                     self._tick_callback(led_state)
-                except Exception:
-                    pass
-
-            # Pulse link auto-negotiation safely at user-configured cadence if interval >= 2.0s
-            if not self.simulate and led_state and self.interval_sec >= 2.0:
-                try:
-                    subprocess.run(
-                        ["ethtool", "-r", self.interface],
-                        stdout=subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL,
-                        timeout=1.0
-                    )
                 except Exception:
                     pass
 

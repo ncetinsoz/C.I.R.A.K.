@@ -36,7 +36,7 @@ class PingTest(BaseTest):
             return self.target_ip
 
         if self.simulate:
-            return "10.20.102.1"
+            return "192.0.2.1"
 
         gw_info = NetworkDetector.get_default_gateway()
         if gw_info:
@@ -46,7 +46,7 @@ class PingTest(BaseTest):
 
     def get_mac_from_arp(self, ip: str) -> str:
         if self.simulate:
-            return "00:0c:29:84:a1:fe"
+            return "00:00:5e:00:53:01"
 
         mac = NetworkDetector.get_gateway_mac(ip)
         return mac or "Bilinmiyor"
@@ -86,11 +86,25 @@ class PingTest(BaseTest):
         cmd += ["-c", str(self.count), "-W", str(int(self.timeout_sec)), gateway]
 
         try:
-            res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=10)
+            res = subprocess.run(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=10,
+                shell=False,
+            )
             if res.returncode != 0 and "-I" in cmd:
                 # Fallback without -I in case capability or interface name restricts it
                 fallback_cmd = ["ping", "-c", str(self.count), "-W", str(int(self.timeout_sec)), gateway]
-                res = subprocess.run(fallback_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=10)
+                res = subprocess.run(
+                    fallback_cmd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    timeout=10,
+                    shell=False,
+                )
 
             output = res.stdout
 

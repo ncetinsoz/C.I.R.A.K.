@@ -47,13 +47,13 @@ class ARPConflictDetector:
             time.sleep(0.1)
             return ARPConflictReport(
                 interface=self.interface,
-                local_ip="194.27.65.131",
-                gateway_ip="194.27.65.1",
+                local_ip="192.0.2.10",
+                gateway_ip="192.0.2.1",
                 has_conflict=False,
                 conflicts=[],
                 verified_nodes=[
-                    "Cihaz IP (194.27.65.131): Çakışma Yok (Tekil MAC) ✓",
-                    "Ağ Geçidi (194.27.65.1): 94:33:d8:2a:01:ef (Cisco Systems) ✓",
+                    "Cihaz IP (192.0.2.10): Çakışma Yok (Tekil MAC) ✓",
+                    "Ağ Geçidi (192.0.2.1): 00:00:5e:00:53:01 (IANA Documentation) ✓",
                 ],
                 arp_probes_captured=3,
                 gratuitous_arps_captured=1,
@@ -107,6 +107,7 @@ class ARPConflictDetector:
                     stderr=subprocess.DEVNULL,
                     text=True,
                     timeout=1.8,
+                    shell=False,
                 )
                 # In arping -D mode, exit code 1 means a duplicate IP replied!
                 if res.returncode == 1 and "Unicast reply" in res.stdout:

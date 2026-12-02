@@ -43,17 +43,13 @@ class PhysicalLinkTest(BaseTest):
             ap_info = WiFiScanner(interface=self.interface, simulate=self.simulate).get_active_ap_telemetry()
             if ap_info:
                 carrier = True
-                speed = int(ap_info.get("bitrate_mbps", "300") or 300)
+                raw_rate = ap_info.get("bitrate_mbps", "0") or "0"
+                speed = int(raw_rate) if str(raw_rate).isdigit() else 0
                 duplex = f"Wi-Fi {ap_info.get('channel', '802.11')}"
                 mdix_str = f"SSID: {ap_info.get('ssid')} ({ap_info.get('signal_dbm')} dBm)"
             elif carrier:
-                speed = speed or 144
                 duplex = "Wi-Fi 802.11"
-                mdix_str = "Kablosuz Bağlantı (wlan0)"
-        elif carrier and speed == 0:
-            # In case eth0 speed is 0 because carrier negotiation is in progress
-            speed = 1000
-            duplex = "Full Duplex"
+                mdix_str = f"Kablosuz Bağlantı ({self.interface})"
 
         return PhysicalLinkInfo(
             connected=carrier,
@@ -86,9 +82,10 @@ class PhysicalLinkTest(BaseTest):
                 }
             )
 
-        summary = f"{info.speed_mbps} Mbps {info.duplex} | {info.mdix}"
+        speed_label = f"{info.speed_mbps} Mbps" if info.speed_mbps > 0 else "Hız Bilinmiyor"
+        summary = f"{speed_label} {info.duplex} | {info.mdix}"
         return self._create_result(
-            status=TestStatus.PASSED,
+            status=TestStatus.PASSED if info.speed_mbps > 0 else TestStatus.WARNING,
             start_time=start_time,
             summary=summary,
             details={

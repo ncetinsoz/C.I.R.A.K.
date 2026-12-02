@@ -26,7 +26,7 @@ class ARPScanner:
 
     def scan_subnet(
         self,
-        subnet_prefix: str = "10.20.102.",
+        subnet_prefix: str = "192.0.2.",
         start_host: int = 1,
         end_host: int = 254,
         max_workers: int = 30,
@@ -56,7 +56,13 @@ class ARPScanner:
                     cmd += ["-I", self.interface]
                 cmd += ["-c", "1", "-W", "1", ip]
 
-                res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=1.5)
+                res = subprocess.run(
+                    cmd,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=1.5,
+                    shell=False,
+                )
                 if res.returncode == 0:
                     mac = self._lookup_mac_in_arp(ip)
                     vendor = self._guess_vendor(mac)
@@ -95,7 +101,14 @@ class ARPScanner:
 
         devices: List[ARPDevice] = []
         try:
-            res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=5)
+            res = subprocess.run(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                timeout=5,
+                shell=False,
+            )
             if res.returncode == 0 and res.stdout:
                 ip_pattern = re.compile(r"^(\d+\.\d+\.\d+\.\d+)\s+([0-9a-fA-F:]{17})\s+(.*)$")
                 for line in res.stdout.splitlines():
@@ -128,6 +141,7 @@ class ARPScanner:
     def _guess_vendor(self, mac: str) -> str:
         prefix = mac.lower().replace(":", "")[:6]
         vendors = {
+            "00005e": "IANA Documentation (RFC 7042)",
             "005056": "VMware",
             "000c29": "VMware",
             "b827eb": "Raspberry Pi Foundation",
@@ -140,12 +154,12 @@ class ARPScanner:
 
     def _get_simulated_devices(self, on_host_found: Optional[Callable[[ARPDevice], None]] = None) -> List[ARPDevice]:
         simulated = [
-            ARPDevice(ip="10.20.102.1", mac="00:0c:29:84:a1:fe", vendor="Cisco Core Gateway", response_time_ms=0.8),
-            ARPDevice(ip="10.20.102.10", mac="00:50:56:a1:42:11", vendor="VMware DNS/LDAP", response_time_ms=1.4),
-            ARPDevice(ip="10.20.102.45", mac="b8:27:eb:54:21:40", vendor="Raspberry Pi (ÇIRAK)", response_time_ms=0.2),
-            ARPDevice(ip="10.20.102.88", mac="3c:84:6a:12:ef:90", vendor="Apple MacBook Pro", response_time_ms=3.1),
-            ARPDevice(ip="10.20.102.105", mac="c4:ad:34:12:ef:90", vendor="TP-Link (Şüpheli)", response_time_ms=1.8),
-            ARPDevice(ip="10.20.102.254", mac="00:1e:bd:8c:12:00", vendor="Cisco Catalyst Switch", response_time_ms=0.9),
+            ARPDevice(ip="192.0.2.1", mac="00:00:5e:00:53:01", vendor="Core Gateway", response_time_ms=0.8),
+            ARPDevice(ip="192.0.2.10", mac="00:00:5e:00:53:10", vendor="Directory / DNS Server", response_time_ms=1.4),
+            ARPDevice(ip="192.0.2.45", mac="00:00:5e:00:53:45", vendor="Ç.I.R.A.K. Analyzer", response_time_ms=0.2),
+            ARPDevice(ip="192.0.2.88", mac="00:00:5e:00:53:88", vendor="Client Workstation", response_time_ms=3.1),
+            ARPDevice(ip="192.0.2.105", mac="00:00:5e:00:53:69", vendor="Unmanaged Router (Şüpheli)", response_time_ms=1.8),
+            ARPDevice(ip="192.0.2.254", mac="00:00:5e:00:53:fe", vendor="Managed Access Switch", response_time_ms=0.9),
         ]
         if on_host_found:
             for d in simulated:

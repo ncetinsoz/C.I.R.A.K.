@@ -94,16 +94,20 @@ class NetworkDetector:
         duplex_path = Path(f"/sys/class/net/{target}/duplex")
         if duplex_path.exists():
             try:
-                duplex = duplex_path.read_text().strip().capitalize() + " Duplex"
+                raw_dup = duplex_path.read_text().strip().lower()
+                if raw_dup in ("full", "half"):
+                    duplex = f"{raw_dup.capitalize()} Duplex"
+                else:
+                    duplex = "Bilinmiyor"
             except Exception:
-                duplex = "Unknown"
+                duplex = "Bilinmiyor"
 
         return speed, duplex
 
     @classmethod
     def get_ip_address_cidr(cls, iface: Optional[str] = None) -> Optional[str]:
         """
-        Extract the real assigned IPv4 address and CIDR prefix (e.g. 192.168.1.105/24).
+        Extract the real assigned IPv4 address and CIDR prefix (e.g. 192.0.2.105/24).
         """
         target = iface or cls.get_active_interface()
         try:
@@ -129,7 +133,8 @@ class NetworkDetector:
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
-                timeout=1
+                timeout=1,
+                shell=False,
             )
             if res.returncode == 0:
                 parts = res.stdout.strip().split()
@@ -200,7 +205,8 @@ class NetworkDetector:
                 ["ping", "-c", "1", "-W", "1", gateway_ip],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
-                timeout=1.2
+                timeout=1.2,
+                shell=False,
             )
             for line in arp_file.read_text().splitlines()[1:]:
                 parts = line.split()
@@ -424,7 +430,7 @@ class NetworkDetector:
         raw_model = descr_clean
         raw_sw = sw_clean
 
-        # lldpd formats CDP platform + version as: "cisco WS-C2960X-24TS-L runs on Cisco IOS Software..."
+        # lldpd formats CDP platform + version as: "<Platform> runs on <Software Version>..."
         if " runs on " in descr_clean:
             parts = descr_clean.split(" runs on ", 1)
             raw_model = parts[0].strip()
@@ -475,7 +481,7 @@ class NetworkDetector:
             ver_match = re.search(r"Version\s+([0-9A-Za-z.\(\)\-:]+)", raw_sw, re.IGNORECASE)
             if ver_match:
                 ver_num = ver_match.group(1).rstrip(",;")
-                # Extract image feature set if available e.g. (C2960X-UNIVERSALK9-M)
+                # Extract image feature set tag if available
                 feat_match = re.search(r"\(([A-Za-z0-9_\-]+)\)", raw_sw)
                 feat_tag = ""
                 if feat_match:
@@ -566,7 +572,8 @@ class NetworkDetector:
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
-                timeout=2
+                timeout=2,
+                shell=False,
             )
             if res.returncode == 0 and res.stdout.strip():
                 data = json.loads(res.stdout)
@@ -616,14 +623,17 @@ class NetworkDetector:
 
                     if isinstance(vlan, list) and vlan:
                         vlan = vlan[0]
-                    vlan_id = vlan.get("vlan-id") if isinstance(vlan, dict) else None
+                    raw_vlan_id = vlan.get("vlan-id") if isinstance(vlan, dict) else None
+                    vlan_id = int(raw_vlan_id) if str(raw_vlan_id).isdigit() else None
                     mgmt_ip = chassis.get("mgmt-ip", "") if isinstance(chassis, dict) else ""
                     if isinstance(mgmt_ip, list) and mgmt_ip:
                         mgmt_ip = mgmt_ip[0]
 
                     chassis_descr = chassis.get("descr", "") if isinstance(chassis, dict) else ""
                     port_descr = port.get("descr", "") if isinstance(port, dict) else ""
-                    vlan_name = vlan.get("name", "") if isinstance(vlan, dict) else ""
+                    vlan_name = (vlan.get("name", "") if isinstance(vlan, dict) else "") or (
+                        "Bilinmiyor / Etiketsiz" if vlan_id is None else ""
+                    )
 
                     if cls.is_local_device(
                         system_name=chassis_name,
@@ -777,8 +787,8 @@ class NetworkDetector:
             "software_version": sw_info[:42],
             "port_id": f"LAN Portu ({link_str})",
             "port_description": "Doğrudan L2 Bağlantı",
-            "vlan_id": 1,
-            "vlan_name": "Untagged (Standart LAN)",
+            "vlan_id": None,
+            "vlan_name": "Bilinmiyor / Etiketsiz",
             "management_ip": gw_ip or "Yok",
             "chassis_id": gw_mac,
             "protocol": "L2-ARP / GW",

@@ -113,7 +113,7 @@ class DNSResult:
 
 @dataclass
 class ExternalResult:
-    """Layer 7: WAN / External (ULAKBIM) reachability."""
+    """Layer 7: WAN / External reachability."""
     target_url: str = ""
     is_online: bool = False
     http_status: int = 0
