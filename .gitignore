@@ -47,3 +47,13 @@ htmlcov/
 # OS files
 .DS_Store
 Thumbs.db
+
+# OPSEC: Packet captures, field settings, certificates & private keys
+*.pcap
+*.pcapng
+*settings*.json
+*.pem
+*.key
+*.p8
+local_*
+

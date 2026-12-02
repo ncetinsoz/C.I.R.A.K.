@@ -3,7 +3,9 @@ Configuration parameters for Ç.I.R.A.K. Handheld Network Analyzer.
 Target Hardware: Raspberry Pi 4 Model B + Official 7" Touchscreen (800x480).
 """
 
+import json
 from pathlib import Path
+from typing import Any, Dict, List, Optional
 
 # Base Paths
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -33,23 +35,66 @@ DEFAULT_ETH_INTERFACE = "eth0"
 DEFAULT_WLAN_INTERFACE = "wlan0"
 DEFAULT_TIMEOUT_SEC = 4.0
 
-# Active Profile & System Defaults
-DEFAULT_PROFILE = "Kampus-Dinamik-DHCP"
-DEFAULT_DNS_TARGET = "google.com"
-FALLBACK_DNS_TARGET = "deu.edu.tr"
-DEFAULT_EXTERNAL_URL = "http://www.google.com"
-INTERNAL_CAMPUS_URL = "http://www.deu.edu.tr"
-DEFAULT_NTP_SERVER = "time.deu.edu.tr"
+# Active Profile & Synthetic Defaults (RFC 5737 & RFC 2606 — OPSEC Zero-Disclosure)
+# Real field values must be configured in ~/.config/cirak/settings.json
 SETTINGS_FILE = Path.home() / ".config" / "cirak" / "settings.json"
 
-# Approved DHCP Servers (Whitelist for Rogue Detection)
-APPROVED_DHCP_SERVERS = [
-    "194.27.65.1",     # DEU Subnet Gateway / DHCP
-    "193.140.151.224", # DEU Core DHCP/DNS 1
-    "193.140.151.9",   # DEU Core DHCP/DNS 2
-    "10.20.0.1",       # Central Campus DHCP 1
-    "10.20.0.2",       # Central Campus DHCP 2
+DEFAULT_PROFILE = "Kampus-Dinamik-DHCP"
+DEFAULT_SUBNET_CIDR = "192.0.2.0/24"
+SECONDARY_SUBNET_CIDR = "198.51.100.0/24"
+DEFAULT_STATIC_IP = "192.0.2.10"
+DEFAULT_SUBNET_PREFIX = 24
+DEFAULT_GATEWAY = "192.0.2.1"
+DEFAULT_DNS_SERVER = "198.51.100.53"
+
+DEFAULT_DNS_TARGET = "example.org"
+FALLBACK_DNS_TARGET = "example.edu"
+DEFAULT_EXTERNAL_URL = "http://example.org"
+INTERNAL_CAMPUS_URL = "http://example.edu"
+DEFAULT_NTP_SERVER = "ntp.example.org"
+
+# Approved DHCP Servers (Synthetic RFC 5737 Whitelist; override in settings.json)
+APPROVED_DHCP_SERVERS: List[str] = [
+    "192.0.2.1",       # Synthetic TEST-NET-1 Subnet Gateway / DHCP
+    "198.51.100.1",    # Synthetic TEST-NET-2 Core DHCP 1
+    "198.51.100.2",    # Synthetic TEST-NET-2 Core DHCP 2
 ]
+
+
+def load_user_settings(settings_path: Optional[Path] = None) -> Dict[str, Any]:
+    """Load field overrides from ~/.config/cirak/settings.json, falling back to synthetic defaults."""
+    effective: Dict[str, Any] = {
+        "profile_name": DEFAULT_PROFILE,
+        "subnet_cidr": DEFAULT_SUBNET_CIDR,
+        "secondary_subnet_cidr": SECONDARY_SUBNET_CIDR,
+        "static_ip": DEFAULT_STATIC_IP,
+        "subnet_prefix": DEFAULT_SUBNET_PREFIX,
+        "gateway": DEFAULT_GATEWAY,
+        "dns_server": DEFAULT_DNS_SERVER,
+        "dns_target": DEFAULT_DNS_TARGET,
+        "fallback_dns_target": FALLBACK_DNS_TARGET,
+        "external_url": DEFAULT_EXTERNAL_URL,
+        "internal_campus_url": INTERNAL_CAMPUS_URL,
+        "ntp_server": DEFAULT_NTP_SERVER,
+        "approved_dhcp_servers": list(APPROVED_DHCP_SERVERS),
+    }
+    target_file = settings_path or SETTINGS_FILE
+    if not target_file.is_file():
+        return effective
+    try:
+        raw = json.loads(target_file.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            return effective
+        for key, val in raw.items():
+            if key == "approved_dhcp_servers":
+                if isinstance(val, list) and all(isinstance(item, str) and item.strip() for item in val):
+                    effective[key] = [item.strip() for item in val]
+            elif key in effective and val is not None and isinstance(val, type(effective[key])):
+                effective[key] = val
+    except Exception:
+        pass
+    return effective
+
 
 # Dual Theme Palette Definitions (Default: Dark Industrial)
 THEME_DARK = "dark"

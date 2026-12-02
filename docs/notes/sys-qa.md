@@ -2,27 +2,29 @@
 
 **Sahiplik Sınırı:** `install.sh`, `pyproject.toml`, `requirements.txt`, `.gitignore`, `cirak/__init__.py`, `cirak/app.py`, `cirak/config.py`, `tests/*`
 
-## 1. Mevcut Mimari Durum (`v0.4.0`)
+## 1. Mevcut Mimari Durum (`v0.4.0` — Dalga 1 Tamamlandı)
 
 - **Uygulama Giriş ve Konfigürasyon:**
-  - `cirak/__init__.py`: Paket sürümü `0.4.0`.
+  - `cirak/__init__.py` & `pyproject.toml`: Paket sürümü `0.4.0` olarak eşitlendi.
   - `cirak/app.py` (148 satır): CLI argüman ayrıştırıcı (`--diag` başlıksız terminal L1–L7 teşhisi, `--simulate`, `--fullscreen`, `--no-boot`, `--theme`), `lldpd`/L2 arka plan dinleyici başlatma ve `QApplication` yaşam döngüsü.
-  - `cirak/config.py` (100 satır): Sabit ekran ölçüleri (`800×480`, `40/398/42 px`), arayüz adları (`eth0`, `wlan0`), `~/.config/cirak/settings.json` yolu, onaylı DHCP listesi ve `COLORS` (`dark`/`light`) palet sözlüğü.
-- **Raspberry Pi Cihaz Kurulumu (`install.sh` — 284 satır):**
-  - Raspberry Pi OS Lite 64-bit (Bookworm) için APT paketleri (`ethtool`, `lldpd`, `arp-scan`, `iperf3`, `fping`, `nmap`, `tcpdump`, `tshark`, `iw`, Qt6 LinuxFB/DRM kütüphaneleri).
-  - `lldpd` servisini yalnızca pasif dinleme (`DAEMON_ARGS="-c -e -r"`) modunda yapılandırır (ağa cihaz paketi basmaz).
-  - En az yetki (Least Privilege): Python ve ağ ikililerine `cap_net_raw,cap_net_admin+eip` tanımlar; `/etc/sudoers.d/cirak-power` ile yalnızca belirli ikililere şifresiz izin verir.
-  - `/usr/local/bin/cirak` başlatıcısı, `getty@tty1` çakışmasını önleyen `cirak.service` (`QT_QPA_PLATFORM=linuxfb`, `evdevtouch`), `cmdline.txt` sessiz açılış ve Plymouth splash ekranını kurar.
-- **Paketleme ve Otomatik Test Süiti (`tests/` — 12 dosya):**
-  - `pyproject.toml` & `requirements.txt`: `PySide6>=6.6.0`, `scapy>=2.5.0`, `netifaces>=0.11.0`, `pytest>=8.0.0`.
-  - Test modülleri: `test_arp_scanner.py`, `test_autotest.py`, `test_dhcp.py`, `test_dns.py`, `test_external.py`, `test_gui_smoke.py`, `test_lldp_cdp.py`, `test_physical_link.py`, `test_ping.py`, `test_settings.py`, `test_speed_test.py`, `test_wifi_scanner.py`.
+  - `cirak/config.py`: Sabit ekran ölçüleri (`800×480`, `40/398/42 px`), arayüz adları (`eth0`, `wlan0`), **RFC 5737** (`192.0.2.0/24`, `198.51.100.0/24`) ve **RFC 2606** (`example.edu`, `example.org`, `ntp.example.org`) sentetik varsayılanları, `COLORS` (`dark`/`light`) paletleri ve saha parametrelerini `~/.config/cirak/settings.json` üzerinden tip doğrulamalı okuyan `load_user_settings()` yardımcısı.
+- **Raspberry Pi Cihaz Kurulumu ve En Az Yetki (`install.sh`):**
+  - APT paket kümesi yalnızca kodda kullanılan teşhis araçlarına (`ethtool`, `lldpd`, `arp-scan`, `iperf3`, `iproute2`, `iputils-ping`, `iputils-arping`, `wireless-tools`, `iw`, `libcap2-bin`, Qt6 LinuxFB/DRM) daraltıldı; saldırı aracı algısı yaratabilecek/kullanılmayan `nmap`, `tcpdump`, `tshark`, `fping`, `bridge-utils`, `vlan` paketleri ve `wireshark` grup ataması çıkarıldı.
+  - `lldpd` servisi yalnızca pasif dinleme (`DAEMON_ARGS="-c -e -r"`) modunda çalışır.
+  - **En Az Yetki (`setcap`):** `python3 -m venv --copies` ve sembolik bağ koruması ile `/usr/bin/python3` ikilisine dokunulması kesin engellendi; `cap_net_raw,cap_net_admin+eip` yalnızca `root:<kullanıcı_grubu>` sahipliğindeki `0750` izinli `.venv/bin/python3` kopyasına verilir; sistem ikililerine (`ip`, `iw`, `arp-scan`, `ethtool`) global `setcap` kaldırılıp `cirak.service` içine `AmbientCapabilities=CAP_NET_RAW CAP_NET_ADMIN` eklendi.
+  - **Sudoers Sertleştirme (`/etc/sudoers.d/cirak-power`):** `(root) NOPASSWD: NOEXEC:` ile kabuk kaçışı kapatıldı; `timedatectl set-ntp true`, `rfkill unblock wifi`, `iw dev wlan0 scan` ve dar kapsamlı arayüz `ip` alt komutlarıyla (`!CIRAK_DENY` ile `ip netns`, `-batch`, `-force` engelli) sınırlandırılıp `visudo -cf` doğrulamasına bağlandı.
+- **Git Sızıntı Koruması (`.gitignore`):**
+  - `*.pcap`, `*.pcapng`, `*settings*.json`, `*.pem`, `*.key`, `*.p8`, `local_*` kuralları aktif.
+- **Otomatik Test Süiti (`tests/` — 13 dosya, `44/44 PASSED`):**
+  - Tüm testler RFC 5737, RFC 2606 ve RFC 7042 (`00:00:5e:00:53:xx`) sentetik verileriyle arındırıldı; hiçbir gerçek kurum IP'si, alan adı, e-posta veya spesifik anahtar/IOS dizgisi kalmadı.
+  - `net-backend` sıfır-tahmin ve güvenlik sözleşmeleriyle tam uyumlu gerçek birim testleri (`simulate=False`):
+    - `test_dhcp.py`: XID doğrulamalı ikili DHCPOFFER ayrıştırma, `server_mac="Bilinmiyor"` dürüstlüğü, çoklu teklifte (`has_rogue`/`offers`) yetkisiz DHCP `WARNING` tespiti ve yanıtsız durumda `WARNING`/`FAILED`.
+    - `test_speed_test.py`: `SpeedTestEngine` için `0.0 Mbps` + `"Ölçülemedi (iPerf3 Hedefi Yok)"` ve `IPerfRunner` için `success: False` doğrulaması.
+    - `test_physical_link.py`: `speed == 0` durumunda `WARNING` (`"Hız Bilinmiyor"`) ve kopuk arayüzde `FAILED`.
+    - `test_wifi_scanner.py`: `iw` tarama ayrıştırma, `nmcli` `passwd-file` ile `argv`/`ps` parola gizliliği, `autoconnect no`, SNMPv2c BER çözümü (`reachable=False` zaman aşımı) ve RFC 5227 çift MAC/ARP çakışması.
+    - `test_settings.py`, `test_arp_scanner.py`, `test_dns.py`, `test_external.py`, `test_lldp_cdp.py`, `test_ping.py`, `test_autotest.py`, `test_opsec_and_config.py`: Girdi doğrulama, `0600` izin, parola alanı filtreleme ve RFC 5737/2606 bekçisi.
 
-## 2. Bilinen Aksaklıklar ve Açık Öncelikler
+## 2. Açık Maddeler (Dalga 2 Bekleyen)
 
-1. **OPSEC Konfigürasyon ve Test Temizliği (Kritik — Dalga 1):**
-   - `cirak/config.py:39-52` içindeki gerçek kurum alan adları, NTP sunucusu ve gerçek kampüs DHCP sunucu IP'leri koddan çıkarılmalı; kodda RFC 5737/2606 sentetik varsayılanları bırakılıp saha değerleri `~/.config/cirak/settings.json` üzerinden okunmalı.
-   - `tests/test_settings.py`, `tests/test_wifi_scanner.py`, `tests/test_lldp_cdp.py`, `tests/test_arp_scanner.py`, `tests/test_dhcp.py` ve `tests/test_ping.py` içindeki gerçek kurum IP'leri, e-posta kalıpları ve spesifik anahtar/yazılım dizgileri sentetik test verileriyle değiştirilmeli.
-2. **Sürüm ve `.gitignore` Senkronizasyonu:**
-   - `pyproject.toml:7` içindeki `version = "0.1.0"` değeri `0.4.0` ile eşitlenmeli.
-   - `.gitignore` dosyasına saha yakalama ve kimlik sızıntısını önleyecek kurallar (`*.pcap`, `*.pcapng`, `*settings*.json`, `*.pem`, `*.key`, `*.p8`, `local_config*`) eklenmeli.
-3. **Sudoers Sertleştirme İncelemesi:** `sec-audit` ile koordineli olarak `install.sh:171-175` içindeki NOPASSWD komut kümesinin en dar kapsamda tutulması değerlendirilecek.
+1. `touch-gui` Dalga 1 arayüz değişiklikleri (`Qt.PlainText`, `rogue_dhcp_view` dürüst durum gösterimi) birleştiğinde GUI duman testleri genişletilecek.
+2. `sec-audit` çapraz denetiminden gelebilecek olası ek sistem sertleştirme bulguları kapatılacak.

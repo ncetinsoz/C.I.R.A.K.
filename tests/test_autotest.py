@@ -1,9 +1,9 @@
 """
-Tests for AutoTest 6-step L1-L7 orchestrator.
+Tests for AutoTest 6-step L1-L7 orchestrator in simulation and real failure modes.
 """
 
 from cirak.backend.autotest import AutoTestRunner
-from cirak.core.models import TestStatus
+from cirak.core.models import TestResult, TestStatus
 
 
 def test_autotest_full_chain_simulation():
@@ -34,8 +34,20 @@ def test_autotest_full_chain_simulation():
 
     step_names = [s.name for s in report.steps]
     assert "1. Fiziksel Link" in step_names[0]
-    assert "2. Switch & Port (CDP/LLDP)" in step_names[1]
+    assert "2. Switch & Port" in step_names[1]
     assert "3. DHCP Sunucusu" in step_names[2]
     assert "4. Gateway Ping" in step_names[3]
     assert "5. DNS Çözümleme" in step_names[4]
     assert "6. Erişim Testi" in step_names[5]
+
+
+def test_autotest_l1_failure_skips_downstream_and_reports_failed():
+    """Verify simulate=False on unplugged/missing interface marks L1 FAILED, skips L2-L7, and sets overall_passed=False."""
+    runner = AutoTestRunner(interface="nonexistent_eth99", simulate=False)
+    report = runner.run_all()
+
+    assert report.overall_passed is False
+    assert report.completed_steps_count == 6
+    assert report.steps[0].status == TestStatus.FAILED
+    assert all(s.status == TestStatus.SKIPPED for s in report.steps[1:])
+

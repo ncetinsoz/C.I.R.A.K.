@@ -57,17 +57,14 @@ SYSTEM_PACKAGES=(
     git
     curl
 
-    # Ağ teşhis ve katman analiz paketleri
+    # Ağ teşhis ve katman analiz paketleri (Yalnızca kodda kullanılan en az araç seti)
     ethtool
     lldpd
     arp-scan
     iperf3
-    fping
-    nmap
-    tcpdump
-    tshark
-    bridge-utils
-    vlan
+    iproute2
+    iputils-ping
+    iputils-arping
     wireless-tools
     iw
 
@@ -115,12 +112,6 @@ if command -v raspi-config >/dev/null 2>&1; then
     $SUDO_CMD raspi-config nonint do_wifi_country TR 2>/dev/null || true
 fi
 
-# Wireshark / TShark izinleri (root olmadan paket yakalama)
-if getent group wireshark >/dev/null; then
-    $SUDO_CMD usermod -aG wireshark "$ACTUAL_USER" || true
-    echo -e "${GREEN}[OK]${NC} '${ACTUAL_USER}' kullanıcısı 'wireshark' grubuna eklendi."
-fi
-
 ## Donanım erişim grupları (Ekran, dokunmatik evdev, TTY konsol ve ağ)
 for grp in video input render netdev tty; do
     if getent group "$grp" >/dev/null; then
@@ -134,12 +125,22 @@ if [ -d "${USER_HOME}/cirak" ] && [ "${USER_HOME}/cirak" != "${REPO_DIR}" ]; the
     rm -rf "${USER_HOME}/cirak" 2>/dev/null || true
 fi
 
-# 4. Python Sanal Ortamının (.venv) Kurulması
+# 4. Python Sanal Ortamının (.venv) Kurulması (--copies ile izole ikili)
 echo -e "\n${CYAN}==> 3/6: Python Sanal Ortamı (.venv) Hazırlanıyor...${NC}"
 
 if [ ! -d "$VENV_DIR" ]; then
-    echo -e "${BLUE}[INFO]${NC} Sanal ortam oluşturuluyor: ${VENV_DIR}"
-    python3 -m venv "$VENV_DIR"
+    echo -e "${BLUE}[INFO]${NC} İzole sanal ortam oluşturuluyor (--copies): ${VENV_DIR}"
+    python3 -m venv --copies "$VENV_DIR"
+fi
+
+# Mevcut .venv sembolik bağ içeriyorsa /usr/bin/python3'ü etkilememek için yerel kopyaya dönüştür
+PYTHON_BIN="$VENV_DIR/bin/python3"
+if [ -L "$PYTHON_BIN" ]; then
+    SYS_PYTHON_SRC=$(readlink -f "$PYTHON_BIN")
+    rm -f "$PYTHON_BIN" "$VENV_DIR/bin/python"
+    cp "$SYS_PYTHON_SRC" "$PYTHON_BIN"
+    chmod 0750 "$PYTHON_BIN"
+    ln -sf python3 "$VENV_DIR/bin/python"
 fi
 
 # Pip güncelleme ve gereksinimlerin yüklenmesi
@@ -152,28 +153,53 @@ echo -e "${BLUE}[INFO]${NC} Python kütüphaneleri yükleniyor (PySide6, Scapy, 
 
 echo -e "${GREEN}[OK]${NC} Python bağımlılıkları başarıyla yüklendi."
 
-# 5. Linux Yetkilendirmeleri (Least Privilege - sudo'suz raw soketler ve Wi-Fi/Switch tarama)
-echo -e "\n${CYAN}==> 4/6: Linux Yetkilendirmeleri (Capabilities) Tanımlanıyor...${NC}"
-PYTHON_BIN="$VENV_DIR/bin/python3"
-REAL_PYTHON=$(readlink -f "$PYTHON_BIN")
+# 5. Linux Yetkilendirmeleri (En Az Yetki - Sistem /usr/bin/python3 ikilisine DOKUNULMAZ)
+echo -e "\n${CYAN}==> 4/6: Linux Yetkilendirmeleri (Least Privilege Capabilities) Tanımlanıyor...${NC}"
 
-# Python ve alt ağ araçlarına cap_net_raw,cap_net_admin yetkisi ver (Wi-Fi iw scan, arp-scan, ethtool, ip)
-$SUDO_CMD setcap cap_net_raw,cap_net_admin+eip "$REAL_PYTHON"
-for net_tool in iw arp-scan ethtool ip; do
-    if command -v "$net_tool" >/dev/null 2>&1; then
-        TOOL_PATH=$(readlink -f "$(command -v "$net_tool")")
-        $SUDO_CMD setcap cap_net_raw,cap_net_admin+eip "$TOOL_PATH" 2>/dev/null || true
-    fi
-done
-echo -e "${GREEN}[OK]${NC} Python ve ağ araçlarına (iw, arp-scan, ethtool, ip) 'cap_net_raw,cap_net_admin+eip' verildi."
+if [ -L "$PYTHON_BIN" ] || [[ "$PYTHON_BIN" == /usr/* ]] || [[ "$PYTHON_BIN" == /bin/* ]]; then
+    echo -e "${RED}[GÜVENLİK HATASI]${NC} Sistem genelindeki Python ikilisine setcap verilmesi engellendi: ${PYTHON_BIN}"
+    exit 1
+fi
 
-# Dokunmatik ekrandan güvenli kapatma (poweroff/reboot) ve NTP/Ağ işlemleri için sudoers izni
+ACTUAL_GROUP=$(id -gn "$ACTUAL_USER")
+$SUDO_CMD chown "root:${ACTUAL_GROUP}" "$PYTHON_BIN"
+$SUDO_CMD chmod 0750 "$PYTHON_BIN"
+$SUDO_CMD ln -sf python3 "$VENV_DIR/bin/python"
+$SUDO_CMD setcap cap_net_raw,cap_net_admin+eip "$PYTHON_BIN"
+echo -e "${GREEN}[OK]${NC} Yalnızca izole '${PYTHON_BIN}' (0750) ikilisine 'cap_net_raw,cap_net_admin+eip' tanımlandı."
+
+# Dokunmatik ekrandan güvenli kapatma ve dar kapsamlı ağ/saat komutları için NOEXEC sudoers kuralları
 SUDOERS_FILE="/etc/sudoers.d/cirak-power"
-$SUDO_CMD bash -c "cat > ${SUDOERS_FILE}" <<EOF
-${ACTUAL_USER} ALL=(ALL) NOPASSWD: /usr/bin/systemctl poweroff, /usr/bin/systemctl reboot, /sbin/poweroff, /sbin/reboot, /usr/sbin/arp-scan, /usr/sbin/iw, /usr/sbin/rfkill, /usr/bin/timedatectl, /usr/sbin/lldpcli, /usr/sbin/ip, /usr/sbin/ethtool
+TMP_SUDOERS=$(mktemp)
+cat > "$TMP_SUDOERS" <<EOF
+# Ç.I.R.A.K. En Az Yetki (Least Privilege) Sudoers Kuralları - Kabuk kaçışı (NOEXEC) korumalı
+Cmnd_Alias CIRAK_POWER = /usr/bin/systemctl poweroff, /usr/bin/systemctl reboot, /usr/sbin/poweroff, /usr/sbin/reboot
+Cmnd_Alias CIRAK_TIME  = /usr/bin/timedatectl set-ntp true
+Cmnd_Alias CIRAK_WIFI  = /usr/sbin/rfkill unblock wifi, /usr/sbin/iw dev wlan0 scan
+Cmnd_Alias CIRAK_NET   = /usr/sbin/ip link set dev eth0 down, \
+                         /usr/sbin/ip link set dev eth0 up, \
+                         /usr/sbin/ip link set wlan0 up, \
+                         /usr/sbin/ip link set dev eth0 address *, \
+                         /usr/sbin/ip link add link eth0 name eth0.* type vlan id *, \
+                         /usr/sbin/ip link set dev eth0.* up, \
+                         /usr/sbin/ip link delete eth0.*, \
+                         /usr/sbin/ip -4 addr flush dev eth0*, \
+                         /usr/sbin/ip addr add * dev eth0*, \
+                         /usr/sbin/ip route replace default via * dev eth0*
+Cmnd_Alias CIRAK_DENY  = /usr/sbin/ip netns *, /usr/sbin/ip * netns *, /usr/sbin/ip *-batch*, /usr/sbin/ip *-force*
+
+${ACTUAL_USER} ALL=(root) NOPASSWD: NOEXEC: CIRAK_POWER, CIRAK_TIME, CIRAK_WIFI, CIRAK_NET, !CIRAK_DENY
 EOF
-$SUDO_CMD chmod 0440 "$SUDOERS_FILE"
-echo -e "${GREEN}[OK]${NC} Güvenli kapatma (poweroff/reboot) ve donanım komutları için sudoers yetkisi tanımlandı."
+
+if $SUDO_CMD visudo -cf "$TMP_SUDOERS" >/dev/null; then
+    $SUDO_CMD install -o root -g root -m 0440 "$TMP_SUDOERS" "$SUDOERS_FILE"
+    rm -f "$TMP_SUDOERS"
+    echo -e "${GREEN}[OK]${NC} Dar kapsamlı ve NOEXEC korumalı sudoers yetkileri doğrulandı (${SUDOERS_FILE})."
+else
+    rm -f "$TMP_SUDOERS"
+    echo -e "${RED}[HATA]${NC} Sudoers sözdizimi doğrulaması başarısız oldu!"
+    exit 1
+fi
 
 
 # 6. Global CLI Başlatıcı (/usr/local/bin/cirak)
@@ -185,7 +211,7 @@ $SUDO_CMD bash -c "cat > ${LAUNCHER_SCRIPT}" <<EOF
 # Ç.I.R.A.K. Başlatıcı Kısayolu
 
 export REPO_DIR="${REPO_DIR}"
-export VENV_PYTHON="${VENV_DIR}/bin/python"
+export VENV_PYTHON="${VENV_DIR}/bin/python3"
 export PYTHONPATH="${REPO_DIR}"
 
 cd "${REPO_DIR}"
@@ -220,6 +246,7 @@ Conflicts=getty@tty1.service
 Type=simple
 User=${ACTUAL_USER}
 WorkingDirectory=${REPO_DIR}
+AmbientCapabilities=CAP_NET_RAW CAP_NET_ADMIN
 Environment=PYTHONUNBUFFERED=1
 Environment=QT_QPA_PLATFORM=linuxfb
 Environment=QT_QPA_GENERIC_PLUGINS=evdevtouch
@@ -229,7 +256,7 @@ TTYVHangup=yes
 StandardInput=tty
 StandardOutput=journal
 StandardError=journal
-ExecStart=${VENV_DIR}/bin/python -m cirak.app --fullscreen
+ExecStart=${VENV_DIR}/bin/python3 -m cirak.app --fullscreen
 Restart=always
 RestartSec=2
 
@@ -266,7 +293,7 @@ echo -e "\n${CYAN}==> 6/6: Otomatik Test Paketi (Pytest) Doğrulanıyor...${NC}"
 echo -e "${BLUE}[INFO]${NC} Backend ve UI duman testleri çalıştırılıyor..."
 
 if "$VENV_DIR/bin/pytest" -v "${REPO_DIR}/tests"; then
-    echo -e "\n${GREEN}${BOLD}✓ TEBRİKLER! Tüm testler (16/16) başarıyla geçti.${NC}"
+    echo -e "\n${GREEN}${BOLD}✓ TEBRİKLER! Tüm otomatik testler başarıyla geçti.${NC}"
 else
     echo -e "\n${RED}[UYARI] Bazı testler başarısız oldu. Lütfen yukarıdaki çıktıyı kontrol edin.${NC}"
 fi
