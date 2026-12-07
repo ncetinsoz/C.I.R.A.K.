@@ -8,6 +8,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Optional
+from cirak import config
 from cirak.backend.base import BaseTest
 from cirak.backend.network_detector import NetworkDetector
 from cirak.core.models import TestResult, TestStatus
@@ -18,7 +19,7 @@ class ExternalTest(BaseTest):
 
     def __init__(
         self,
-        target_url: str = "https://example.com",
+        target_url: Optional[str] = None,
         interface: Optional[str] = None,
         timeout_sec: float = 2.5,
         simulate: bool = False,
@@ -26,8 +27,12 @@ class ExternalTest(BaseTest):
     ):
         iface = interface or NetworkDetector.get_active_interface()
         super().__init__(name="6. Erişim Testi (İç & Dış Ağ)", interface=iface, simulate=simulate)
-        self.target_url = target_url or "https://example.com"
-        self.internal_url = (internal_url or "").strip() or None
+        user_cfg = config.load_user_settings()
+        self.target_url = (target_url or "").strip() or str(user_cfg.get("external_url") or config.DEFAULT_EXTERNAL_URL)
+        if internal_url is not None:
+            self.internal_url = internal_url.strip() or None
+        else:
+            self.internal_url = str(user_cfg.get("internal_campus_url") or "").strip() or None
         self.timeout_sec = timeout_sec
 
     @staticmethod
@@ -36,7 +41,7 @@ class ExternalTest(BaseTest):
             return True
         parsed = urllib.parse.urlparse(url if "://" in url else f"http://{url}")
         h = (parsed.hostname or "").lower().rstrip(".")
-        return not h or h.endswith(".example") or h.endswith(".invalid")
+        return not h or h == "invalid" or h.endswith(".invalid")
 
     def run(self) -> TestResult:
         """Execute HTTP reachability probe against configured WAN (and optional LAN) endpoints."""

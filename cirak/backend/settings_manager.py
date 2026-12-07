@@ -34,15 +34,15 @@ _IFACE_REGEX = re.compile(r"^[a-zA-Z0-9._\-]{1,15}$")
 class CirakSettings:
     """Persistent configuration state for the handheld analyzer (never stores plaintext passwords)."""
     ip_mode: str = "dhcp"                 # "dhcp" or "static"
-    static_ip: str = "192.0.2.10"
-    subnet_prefix: int = 24
-    gateway: str = "192.0.2.1"
-    dns_server: str = "198.51.100.53"
+    static_ip: str = config.DEFAULT_STATIC_IP
+    subnet_prefix: int = config.DEFAULT_SUBNET_PREFIX
+    gateway: str = config.DEFAULT_GATEWAY
+    dns_server: str = config.DEFAULT_DNS_SERVER
     vlan_enabled: bool = False
     vlan_id: int = 100                    # 1 .. 4094
     custom_mac_enabled: bool = False
     custom_mac: str = ""
-    ntp_server: str = "ntp.campus.example"
+    ntp_server: str = config.DEFAULT_NTP_SERVER
     ntp_enabled: bool = True
     theme: str = config.THEME_DARK
     profile_name: str = config.DEFAULT_PROFILE
@@ -55,6 +55,18 @@ class CirakSettings:
     wifi_domain_suffix: str = ""          # Optional RADIUS TLS domain suffix e.g. radius.campus.example
 
 
+_PRESERVED_FIELD_KEYS = (
+    "approved_dhcp_servers",
+    "internal_campus_url",
+    "external_url",
+    "dns_target",
+    "fallback_dns_target",
+    "iperf_server",
+    "subnet_cidr",
+    "secondary_subnet_cidr",
+)
+
+
 class SettingsManager:
     """Manages persistent device settings and applies validated Linux kernel network parameters."""
 
@@ -63,9 +75,22 @@ class SettingsManager:
         self.simulate = simulate
         self.settings = self.load()
 
+    @staticmethod
+    def _is_secret_key(key: str) -> bool:
+        k_low = key.lower()
+        return "password" in k_low or "psk" in k_low
+
     def load(self) -> CirakSettings:
         """Load settings from JSON file or initialize defaults with current hardware state."""
-        defaults = CirakSettings()
+        user_cfg = config.load_user_settings(self.settings_path)
+        defaults = CirakSettings(
+            static_ip=str(user_cfg.get("static_ip", config.DEFAULT_STATIC_IP)),
+            subnet_prefix=int(user_cfg.get("subnet_prefix", config.DEFAULT_SUBNET_PREFIX)),
+            gateway=str(user_cfg.get("gateway", config.DEFAULT_GATEWAY)),
+            dns_server=str(user_cfg.get("dns_server", config.DEFAULT_DNS_SERVER)),
+            ntp_server=str(user_cfg.get("ntp_server", config.DEFAULT_NTP_SERVER)),
+            profile_name=str(user_cfg.get("profile_name", config.DEFAULT_PROFILE)),
+        )
         # Populate defaults from live interface if available
         real_cidr = NetworkDetector.get_ip_address_cidr("eth0")
         if real_cidr and "/" in real_cidr:
@@ -83,29 +108,46 @@ class SettingsManager:
         if hw_mac:
             defaults.custom_mac = hw_mac
 
-        if self.settings_path.exists():
+        if self.settings_path.is_file():
             try:
                 raw = json.loads(self.settings_path.read_text(encoding="utf-8"))
-                for k, v in raw.items():
-                    if "password" in k.lower() or "psk" in k.lower():
-                        continue
-                    if hasattr(defaults, k):
-                        setattr(defaults, k, v)
+                if isinstance(raw, dict):
+                    for k, v in raw.items():
+                        if self._is_secret_key(k):
+                            continue
+                        if hasattr(defaults, k):
+                            setattr(defaults, k, v)
             except Exception:
                 pass
         return defaults
 
     def save(self, settings: Optional[CirakSettings] = None) -> bool:
-        """Save configuration securely with 0600 permissions."""
+        """
+        Save configuration securely with 0600 permissions while preserving extra field keys
+        (approved_dhcp_servers, internal_campus_url, external_url, dns_target,
+        fallback_dns_target, iperf_server, etc.) in ~/.config/cirak/settings.json.
+        """
         if settings is not None:
             self.settings = settings
         try:
             self.settings_path.parent.mkdir(parents=True, exist_ok=True)
-            data = asdict(self.settings)
-            data.pop("password", None)
-            data.pop("wifi_password", None)
+            merged: Dict[str, Any] = {}
+            if self.settings_path.is_file():
+                try:
+                    existing = json.loads(self.settings_path.read_text(encoding="utf-8"))
+                    if isinstance(existing, dict):
+                        for k, v in existing.items():
+                            if not self._is_secret_key(k) and (k in _PRESERVED_FIELD_KEYS or not hasattr(self.settings, k)):
+                                merged[k] = v
+                except Exception:
+                    pass
+
+            for k, v in asdict(self.settings).items():
+                if not self._is_secret_key(k):
+                    merged[k] = v
+
             self.settings_path.write_text(
-                json.dumps(data, indent=2, ensure_ascii=False),
+                json.dumps(merged, indent=2, ensure_ascii=False),
                 encoding="utf-8"
             )
             os.chmod(self.settings_path, 0o600)
@@ -283,7 +325,7 @@ class SettingsManager:
         Query NTP server (default: ntp.campus.example) using RFC 4330 SNTPv4 over UDP 123,
         enable systemd-timesyncd if available, and synchronize system clock.
         """
-        target_server = (server or self.settings.ntp_server or "ntp.campus.example").strip()
+        target_server = (server or self.settings.ntp_server or config.DEFAULT_NTP_SERVER).strip()
         if not self.validate_hostname(target_server):
             return False, f"Geçersiz NTP sunucu adresi: {target_server}"
 

@@ -35,10 +35,12 @@ class DHCPTest(BaseTest):
         iface = interface or NetworkDetector.get_active_interface()
         super().__init__(name="3. DHCP Sunucusu", interface=iface, simulate=simulate)
         self.timeout_sec = timeout_sec
+        user_cfg = config.load_user_settings()
+        default_approved = user_cfg.get("approved_dhcp_servers", config.APPROVED_DHCP_SERVERS)
         self.approved_servers = (
             list(approved_servers)
             if approved_servers is not None
-            else list(getattr(config, "APPROVED_DHCP_SERVERS", []))
+            else list(default_approved)
         )
 
     def run(self) -> TestResult:

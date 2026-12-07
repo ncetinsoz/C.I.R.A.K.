@@ -704,6 +704,18 @@ class WiFiScanner:
 
         return False, "NetworkManager (nmcli) bağlantısı başarısız."
 
+    @staticmethod
+    def _resolve_system_ca_cert() -> str:
+        """Resolve installed system root CA bundle path for wpa_supplicant TLS verification."""
+        for candidate in (
+            "/etc/ssl/certs/ca-certificates.crt",
+            "/etc/pki/tls/certs/ca-bundle.crt",
+            "/etc/ssl/cert.pem",
+        ):
+            if os.path.isfile(candidate):
+                return candidate
+        return "/etc/ssl/certs/ca-certificates.crt"
+
     def _connect_via_wpa_cli(
         self,
         ssid: str,
@@ -748,6 +760,8 @@ class WiFiScanner:
                         f'set_network {net_id} phase2 "auth={phase2.upper()}"',
                     ])
                     if esc_dom:
+                        ca_bundle = self._resolve_system_ca_cert().replace("\\", "\\\\").replace('"', '\\"')
+                        stdin_cmds.append(f'set_network {net_id} ca_cert "{ca_bundle}"')
                         stdin_cmds.append(f'set_network {net_id} domain_suffix_match "{esc_dom}"')
                 elif mode == "psk":
                     stdin_cmds.append(f'set_network {net_id} psk "{esc_pw}"')

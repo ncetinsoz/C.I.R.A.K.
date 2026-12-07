@@ -18,13 +18,19 @@ class DNSTest(BaseTest):
 
     def __init__(
         self,
-        domain: str = "example.org",
+        domain: Optional[str] = None,
         interface: Optional[str] = None,
         simulate: bool = False,
+        fallback_domain: Optional[str] = None,
     ):
         iface = interface or NetworkDetector.get_active_interface()
         super().__init__(name="5. DNS Çözümleme", interface=iface, simulate=simulate)
-        self.domain = domain or "example.org"
+        user_cfg = config.load_user_settings()
+        self.domain = (domain or "").strip() or str(user_cfg.get("dns_target") or config.DEFAULT_DNS_TARGET)
+        self.fallback_domain = (
+            (fallback_domain or "").strip()
+            or str(user_cfg.get("fallback_dns_target") or config.FALLBACK_DNS_TARGET)
+        )
 
     def get_configured_dns_servers(self) -> List[str]:
         if self.simulate:
@@ -71,18 +77,18 @@ class DNSTest(BaseTest):
                 }
             )
         except socket.gaierror as e:
-            if self.domain != "example.com":
+            if self.fallback_domain and self.domain != self.fallback_domain:
                 try:
                     t_fallback = time.perf_counter()
-                    resolved_ip = socket.gethostbyname("example.com")
+                    resolved_ip = socket.gethostbyname(self.fallback_domain)
                     latency_ms = (time.perf_counter() - t_fallback) * 1000.0
-                    summary = f"Sorgu: example.com -> {resolved_ip} ({latency_ms:.1f} ms)"
+                    summary = f"Sorgu: {self.fallback_domain} -> {resolved_ip} ({latency_ms:.1f} ms)"
                     return self._create_result(
                         status=TestStatus.WARNING,
                         start_time=start_time,
                         summary=summary,
                         details={
-                            "domain": "example.com",
+                            "domain": self.fallback_domain,
                             "resolved_ip": resolved_ip,
                             "latency_ms": round(latency_ms, 2),
                             "dns_server": primary_dns,

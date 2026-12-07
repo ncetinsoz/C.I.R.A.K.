@@ -19,6 +19,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Optional, Callable
+from cirak import config
 from cirak.backend.network_detector import NetworkDetector
 
 
@@ -50,20 +51,50 @@ class SpeedTestEngine:
 
     def __init__(
         self,
-        internal_url: str = "http://intranet.campus.example",
-        external_url: str = "https://speed.cloudflare.com/__down?bytes=10000000",
-        external_fallback_url: str = "https://example.com",
+        internal_url: Optional[str] = None,
+        external_url: Optional[str] = None,
+        external_fallback_url: Optional[str] = None,
         interface: Optional[str] = None,
         simulate: bool = False,
         iperf_server: Optional[str] = None,
     ):
-        self.internal_url = internal_url
-        self.external_url = external_url
-        self.external_fallback_url = external_fallback_url
+        user_cfg = config.load_user_settings()
+        cfg_internal = str(user_cfg.get("internal_campus_url") or config.INTERNAL_CAMPUS_URL)
+        cfg_external = str(user_cfg.get("external_url") or config.DEFAULT_EXTERNAL_URL)
+
+        self.internal_url = internal_url if internal_url is not None else cfg_internal
+        if external_url is not None:
+            self.external_url = external_url
+        elif cfg_external != config.DEFAULT_EXTERNAL_URL:
+            self.external_url = cfg_external
+        else:
+            self.external_url = "https://speed.cloudflare.com/__down?bytes=10000000"
+        self.external_fallback_url = (
+            external_fallback_url if external_fallback_url is not None else cfg_external
+        )
         self.interface = interface or NetworkDetector.get_active_interface()
         self.simulate = simulate
-        self.iperf_server = (iperf_server or "").strip() or None
+        if iperf_server is not None:
+            self.iperf_server = iperf_server.strip() or None
+        else:
+            self.iperf_server = self._load_configured_iperf_server(user_cfg)
         self._is_cancelled = False
+
+    @staticmethod
+    def _load_configured_iperf_server(user_cfg: dict) -> Optional[str]:
+        val = user_cfg.get("iperf_server")
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+        if config.SETTINGS_FILE.is_file():
+            try:
+                raw = json.loads(config.SETTINGS_FILE.read_text(encoding="utf-8"))
+                if isinstance(raw, dict):
+                    f_val = raw.get("iperf_server")
+                    if isinstance(f_val, str) and f_val.strip():
+                        return f_val.strip()
+            except Exception:
+                pass
+        return None
 
     def cancel(self):
         self._is_cancelled = True
@@ -129,11 +160,10 @@ class SpeedTestEngine:
     @staticmethod
     def _is_placeholder_host(host: str) -> bool:
         h = (host or "").strip().lower().rstrip(".")
-        return (
-            not h
-            or h.endswith(".example")
-            or h.endswith(".invalid")
-            or h in ("example", "invalid")
+        if not h or h in ("example", "invalid", "example.edu", "example.org", "example.com", "example.net"):
+            return True
+        return h.endswith(
+            (".example", ".invalid", ".test", ".example.edu", ".example.org", ".example.com", ".example.net")
         )
 
     def _measure_internal_campus(self) -> SpeedTargetResult:
