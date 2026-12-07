@@ -1,12 +1,12 @@
 # Proje Anlık Durum Panosu (STATUS)
 
-**Mevcut Sürüm:** `v0.4.0` -> Hedef `v0.4.1` (Danışman Sunumu Öncesi Arındırma & Doğruluk Sürümü) | **Aktif Dalga:** Dalga 1 Başladı
+**Mevcut Sürüm:** `v0.4.0` (Dalga 1 Arındırma & Doğruluk Yaması Tamamlandı) | **Aktif Dalga:** Dalga 1 Tamamlandı ✓ (Canlı Saha Denemesine Hazır)
 
 ## 1. Uzman Roller Anlık Durum Tablosu
 
-| Rol | Durum | Son Güncelleme Özeti | Dalga 1 Aktif Görevi |
+| Rol | Durum | Son Güncelleme Özeti | Sıradaki Odak (Dalga 2) |
 | :--- | :--- | :--- | :--- |
-| `sec-audit` | Tamamlandı (Politika + Denetim) | `docs/SECURITY_POLICY.md` yayımlandı; `net-backend`, `sys-qa` ve `kalfa-dss` Dalga 1 OPSEC/güvenlik denetiminden geçti; `touch-gui` ve `thesis-doc` açık bulguları raporlandı. | `touch-gui` ve `thesis-doc` birleşimi sonrası Dalga 1 nihai kapanış onayı bekleniyor. |
+| `sec-audit` | Tamamlandı (Dalga 1 Onaylı) | `docs/SECURITY_POLICY.md` yayımlandı; tüm katmanlarda (`cirak/`, `tests/`, `docs/`) sıfır OPSEC sızıntısı ve `44/44` test doğrulandı. | Saha denemesi sonrası Dalga 2 çapraz güvenlik denetimi. |
 | `net-backend` | Tamamlandı (Dalga 1 + Saha Entegrasyonu) | Sıfır-tahmin ölçüm, Rogue DHCP, `ethtool -p`, 802.1X (`ca_cert`+`autoconnect=no`), `config.load_user_settings()` entegrasyonu, `settings.json` saha anahtarı koruması ve OPSEC temizliği tamamlandı. | Dalga 2 (K.A.L.F.A. istemcisi / ek teşhis) görevini bekliyor. |
 | `touch-gui` | Tamamlandı (Dalga 1) | OPSEC/SNMP ön ayar temizliği, `TouchKeypadDialog` ve SNMP `Password` maskeleme, `Qt.PlainText` zorlaması, `0600` `~/.local/share/cirak/reports/`, `domain_suffix_match` bağı, dürüst Rogue DHCP/SpeedTest arayüzü ve `800×480` Dark/Light 1:1 sıfır taşma (`44/44` pytest) tamamlandı. | `sec-audit` Dalga 1 nihai çapraz denetimi ve Dalga 2 (K.A.L.F.A. gönderim rozeti) görevini bekliyor. |
 | `sys-qa` | Tamamlandı (Dalga 1) | `config.py` & `tests/*` RFC 5737/2606/7042 OPSEC arındırması, `install.sh` izole `.venv` `setcap` + `NOEXEC` dar `sudoers`, `pyproject.toml` `0.4.0`, `.gitignore` ve `net-backend` sıfır-tahmin davranışlarıyla uyumlu `44/44` `pytest` doğrulaması tamamlandı. | Dalga 1 kapanış / `sec-audit` çapraz denetimi tamamlandı (Onaylandı). |
