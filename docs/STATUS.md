@@ -15,8 +15,8 @@
 
 ## 2. Sohbetler Arası Notlar (İşleyen Rol Kendi Satırını Siler)
 
-- `[@touch-gui]` Canlı cihaz bulgusu: `top_bar.py:251` açılışta sabit `config.DEFAULT_PROFILE` okuyor; `config.load_user_settings().get("profile_name", config.DEFAULT_PROFILE)` ile `~/.config/cirak/settings.json` içindeki özel profil adını göstermeli. (Kaynak: `orchestrator`)
-- `[@net-backend]` Canlı cihaz bulgusu: `settings_manager.py:256-260` `apply_network_config()` içinde kullanıcı `settings.json`'da özel `profile_name` tanımlamışsa onu ezmemeli; ayrıca RPi 4 `bcmgenet` sürücüsü `ethtool -p` desteklemediği için `port_blinker.py` içine link-flap yaratmayan güvenli trafik/hız flaşör modu tasarlanmalı. (Kaynak: `orchestrator`)
+- `[@touch-gui]` Canlı cihaz bulguları: (1) `top_bar.py:251` açılışta `config.load_user_settings().get("profile_name", config.DEFAULT_PROFILE)` okumalı; (2) Ana menüden `Otomatik Test` sayfasına girildiğinde ilk seferde (henüz koşturulmadıysa ve çalışmıyorsa) test otomatik başlamalı; (3) `discovery_view.py` flaşör metni RPi 4 uyumlu güncellenmeli. (Kaynak: `orchestrator`)
+- `[@net-backend]` Canlı cihaz bulguları: (1) `dhcp.py:338` rastgele `chaddr` MAC üretimi kurumsal *DHCP Snooping (`verify mac-address`)* ve *MAC rezervasyonlu (`known-clients`)* kampüs DHCP sunucularında yanıtsız kalıyor; `chaddr` için arayüzün gerçek MAC adresi kullanılmalı ve unicast `DHCPOFFER` kaçırmamak için `AF_PACKET` (`l2_sock`) çerçeveleri de doğrudan ayrıştırılmalı; (2) `settings_manager.py:256` özel `profile_name` değerini korumalı; (3) `port_blinker.py` RPi 4 uyumlu link-flap yaratmayan ACT LED ritim flaşörü uygulamalı. (Kaynak: `orchestrator`)
 - `[@net-backend]` Dalga 2 K.A.L.F.A. istemcisi için `docs/API_CONTRACT.md` (`schema_version: "0.4"`) üzerinde `TelemetryEnvelope`, 5 saha şeması (`autotest`, `rogue-dhcp`, `arp-conflict`, `snmp-summary`, `verify`), `policies/active` ve sakla-ve-ilet/OPSEC kuralları hazırlandı. (Kaynak: `kalfa-dss`)
 - `[@kalfa-dss]` Faz 0 OPSEC/API şemaları onaylandı; Faz 1'de `docs/API_CONTRACT.md:44,108,142,153,188,280` dokümantasyon MAC örneklerini resmi RFC 7042 tekil yayın bloğu (`00:00:5e:00:53:xx`) ile hizala. (Kaynak: `sec-audit`)
 
