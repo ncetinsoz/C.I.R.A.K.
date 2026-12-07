@@ -118,6 +118,7 @@ class MainWindow(QMainWindow):
             self.stack.setCurrentIndex(1)
         elif page_name == "autotest":
             self.stack.setCurrentIndex(2)
+            QTimer.singleShot(100, self.autotest_view.auto_start_if_needed)
         elif page_name == "discovery":
             self.stack.setCurrentIndex(3)
         elif page_name == "rogue":

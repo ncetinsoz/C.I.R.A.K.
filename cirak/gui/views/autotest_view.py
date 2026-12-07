@@ -269,8 +269,14 @@ class AutoTestView(QWidget):
         super().__init__(parent)
         self.runner: Optional[AutoTestRunner] = None
         self.last_report: Optional[AutoTestReport] = None
+        self._is_running: bool = False
         self._init_ui()
         self.update_theme()
+
+    def auto_start_if_needed(self):
+        """Start AutoTest automatically on first visit if no test has run or is currently running."""
+        if not self._is_running and self.last_report is None:
+            self.start_autotest()
 
     def _init_ui(self):
         main_layout = QVBoxLayout(self)
@@ -413,6 +419,9 @@ class AutoTestView(QWidget):
 
     def start_autotest(self):
         """Execute real network diagnostic suite on background thread safely via Qt Signals."""
+        if self._is_running:
+            return
+        self._is_running = True
         is_dark = ThemeManager.get_current_theme() == config.THEME_DARK
         colors = ThemeManager.get_colors()
         self.retest_btn.setEnabled(False)
@@ -458,6 +467,7 @@ class AutoTestView(QWidget):
             self.progress_bar.setValue(pct)
 
     def _on_autotest_finished(self, report: AutoTestReport):
+        self._is_running = False
         self.last_report = report
         self.retest_btn.setEnabled(True)
         self.progress_bar.setValue(100)
@@ -472,6 +482,7 @@ class AutoTestView(QWidget):
         self.update_theme()
 
     def _on_autotest_error(self, err_tuple):
+        self._is_running = False
         self.retest_btn.setEnabled(True)
         self.summary_badge.setText("HATA OLUŞTU")
 

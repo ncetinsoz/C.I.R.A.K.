@@ -19,8 +19,12 @@
 - **Dürüst Ölçüm Gösterimi:**
   - `rogue_dhcp_view.py`: `dhcp_responded=False` veya `is_rogue=None` durumunda `"✓ AĞ TEMİZ"` yerine `"YANIT YOK / ÖLÇÜLEMEDİ"` gösteriliyor; çoklu DHCP tekliflerinde yetkisiz sunucular (`offers[]` / `rogue_servers[]`) IP/MAC ile listeleniyor.
   - `speed_test_view.py`: İç ağ `0.0 Mbps` (`iPerf3 Hedefi Yok / Ölçülemedi`) sonucu bilgi rozeti ve RTT/erişilebilirlik verileriyle taşmadan sunuluyor.
+- **Canlı Saha Birleşik Yaması:**
+  - `top_bar.py`: Açılışta `~/.config/cirak/settings.json` içindeki özel `profile_name` değeri `config.load_user_settings()` üzerinden okunuyor.
+  - `main_window.py` & `autotest_view.py`: Ana menüden "Otomatik Test" kartına ilk girişte (`not _is_running and last_report is None`) `QTimer.singleShot(100, auto_start_if_needed)` ile test akıcı şekilde otomatik başlatılıyor.
+  - `discovery_view.py`: Flaşör metni RPi 4 ACT LED ritim flaşörü ve kesintisiz `ethtool -p` ile hizalandı.
 
 ## 2. Doğrulama & Açık Öncelikler (Dalga 2)
 
-- **Doğrulama:** `44/44` pytest + offscreen `800×480` Dark/Light & HTML/OPSEC doğrulaması geçti.
+- **Doğrulama:** `44/44` pytest + offscreen `800×480` Dark/Light & canlı saha yaması doğrulaması geçti.
 - **Açık Maddeler:** Büyük görünümlerin (`settings_view.py`, `discovery_view.py`) modüler ayrıştırılması ve Dalga 2'de `AutoTestView`/`RogueDHCPView` için K.A.L.F.A. rapor gönderim durumu rozetinin eklenmesi.

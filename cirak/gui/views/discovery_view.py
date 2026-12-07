@@ -150,7 +150,7 @@ class DiscoveryView(QWidget):
         slider_row.addWidget(self.blink_slider)
         slider_row.addWidget(self.lbl_safe)
 
-        self.blink_status = QLabel("Kesintisiz PHY LED tanımlama (ethtool -p, link-flap yok).")
+        self.blink_status = QLabel("RPi 4 ACT LED ritim flaşörü ve kesintisiz ethtool -p (link-flap yok).")
 
         self.btn_toggle_blink = QPushButton("Flaşörü Başlat (Blink)")
         self.btn_toggle_blink.setFixedHeight(26)
