@@ -1,9 +1,9 @@
 """
 Dual-Stream Speed Test View for Ç.I.R.A.K.
 Side-by-side comparison of:
-  - Internal Network (DEÜ Campus LAN Hat Kapasitesi / www.deu.edu.tr / iperf3)
-  - External Network (Global Internet CDN / Cloudflare)
-Supports seamless Dark and Light Industrial themes.
+  - Internal Network (Campus / LAN Capacity via active iPerf3 endpoint, or honest RTT/reachability telemetry)
+  - External Network (Global Internet CDN / Multi-stream HTTP)
+Supports seamless Dark and Light Industrial themes within fixed 800x480 layout.
 """
 
 from typing import Optional
@@ -28,12 +28,20 @@ from cirak.gui.theme import ThemeManager
 class SpeedColumnCard(QFrame):
     """Side card displaying speed metrics for internal or external target."""
 
-    def __init__(self, title: str, subtitle: str, accent_color: str, parent: QWidget = None):
+    def __init__(
+        self,
+        title: str,
+        subtitle: str,
+        accent_color: str,
+        is_internal: bool = False,
+        parent: QWidget = None,
+    ):
         super().__init__(parent)
         self.setObjectName("SpeedColumnCard")
         self.accent_color = accent_color
         self.title_text = title
         self.subtitle_text = subtitle
+        self.is_internal = is_internal
         self._last_state = "reset"
         self._last_res: Optional[SpeedTargetResult] = None
         self._init_ui()
@@ -49,10 +57,12 @@ class SpeedColumnCard(QFrame):
         header_box.setSpacing(2)
 
         self.title_label = QLabel(self.title_text)
+        self.title_label.setTextFormat(Qt.PlainText)
         t_font = QFont("DejaVu Sans", 11, QFont.Bold)
         self.title_label.setFont(t_font)
 
         self.sub_label = QLabel(self.subtitle_text)
+        self.sub_label.setTextFormat(Qt.PlainText)
         s_font = QFont("DejaVu Sans Mono", 9)
         self.sub_label.setFont(s_font)
 
@@ -62,13 +72,15 @@ class SpeedColumnCard(QFrame):
 
         # Large Digital Speed Value
         self.speed_val_label = QLabel("-- Mbps")
-        val_font = QFont("DejaVu Sans Mono", 24, QFont.Bold)
+        self.speed_val_label.setTextFormat(Qt.PlainText)
+        val_font = QFont("DejaVu Sans Mono", 22, QFont.Bold)
         self.speed_val_label.setFont(val_font)
         self.speed_val_label.setAlignment(Qt.AlignCenter)
         layout.addWidget(self.speed_val_label)
 
         # Status badge below speed
         self.quality_badge = QLabel("BEKLİYOR")
+        self.quality_badge.setTextFormat(Qt.PlainText)
         b_font = QFont("DejaVu Sans Mono", 9, QFont.Bold)
         self.quality_badge.setFont(b_font)
         self.quality_badge.setAlignment(Qt.AlignCenter)
@@ -87,15 +99,19 @@ class SpeedColumnCard(QFrame):
 
         self.lbl_rtt_t = QLabel("Gecikme (RTT):")
         self.lbl_rtt_v = QLabel("-- ms")
+        self.lbl_rtt_v.setTextFormat(Qt.PlainText)
 
         self.lbl_jit_t = QLabel("Jitter:")
         self.lbl_jit_v = QLabel("-- ms")
+        self.lbl_jit_v.setTextFormat(Qt.PlainText)
 
         self.lbl_loss_t = QLabel("Paket Kaybı:")
         self.lbl_loss_v = QLabel("-- %")
+        self.lbl_loss_v.setTextFormat(Qt.PlainText)
 
-        self.lbl_http_t = QLabel("HTTP Yanıt:")
+        self.lbl_http_t = QLabel("Erişim:")
         self.lbl_http_v = QLabel("--")
+        self.lbl_http_v.setTextFormat(Qt.PlainText)
 
         self._title_labels = [self.lbl_rtt_t, self.lbl_jit_t, self.lbl_loss_t, self.lbl_http_t]
         self._val_labels = [self.lbl_rtt_v, self.lbl_jit_v, self.lbl_loss_v, self.lbl_http_v]
@@ -153,9 +169,10 @@ class SpeedColumnCard(QFrame):
         self._last_res = None
         colors = ThemeManager.get_colors()
         self._apply_common_theme()
+        self.sub_label.setText(self.subtitle_text)
         self.speed_val_label.setText("-- Mbps")
         self.speed_val_label.setStyleSheet(
-            f"background: transparent; border: none; color: {colors['text_muted']}; font-weight: 900;"
+            f"background: transparent; border: none; color: {colors['text_muted']}; font-weight: 900; font-size: 22px;"
         )
         self.quality_badge.setText("BEKLİYOR")
         self.quality_badge.setStyleSheet(f"""
@@ -172,6 +189,7 @@ class SpeedColumnCard(QFrame):
 
     def set_running(self):
         self._last_state = "running"
+        is_dark = ThemeManager.get_current_theme() == config.THEME_DARK
         self._apply_common_theme()
         self.speed_val_label.setText("ÖLÇÜLÜYOR...")
         self.speed_val_label.setStyleSheet(
@@ -179,12 +197,19 @@ class SpeedColumnCard(QFrame):
         )
         self.quality_badge.setText("TEST KOŞULUYOR")
         self.quality_badge.setStyleSheet(f"""
-            background-color: rgba(6, 182, 212, 0.15);
+            background-color: {'#083344' if is_dark else '#e0f2fe'};
             color: {self.accent_color};
             border: 1px solid {self.accent_color};
             border-radius: 4px;
             padding: 2px 6px;
         """)
+
+    @staticmethod
+    def _sanitize_target_display(raw_target: str, fallback: str) -> str:
+        if not raw_target:
+            return fallback
+        cleaned = raw_target.replace("https://", "").replace("http://", "").split("/")[0]
+        return (cleaned or raw_target)[:32]
 
     def update_result(self, res: SpeedTargetResult):
         self._last_state = "result"
@@ -193,31 +218,79 @@ class SpeedColumnCard(QFrame):
         colors = ThemeManager.get_colors()
         self._apply_common_theme()
 
-        if res.target_url:
-            self.sub_label.setText(f"Hedef: {res.target_url}")
+        target_disp = self._sanitize_target_display(res.target_url or res.host, self.subtitle_text)
+        is_http_ok = res.http_status in (200, 204, 301, 302)
+        is_icmp_ok = res.latency_ms > 0.0 or res.packet_loss_pct < 100.0
+        is_reachable = is_http_ok or is_icmp_ok
+
+        desc_low = (res.status_desc or "").lower()
+        is_honest_unmeasured = res.download_mbps <= 0.0 and (
+            self.is_internal
+            or any(k in desc_low for k in ("iperf", "ölçülemedi", "hedefi yok", "sunucu yok", "erişilebilir"))
+            or is_reachable
+        )
+
+        # Populate reachability & RTT cells honestly
+        self.lbl_rtt_v.setText(f"{res.latency_ms:.1f} ms" if res.latency_ms > 0 else "Ölçülemedi")
+        self.lbl_jit_v.setText(f"{res.jitter_ms:.1f} ms" if (res.latency_ms > 0 or res.jitter_ms > 0) else "--")
+        self.lbl_loss_v.setText(f"%{res.packet_loss_pct:.0f}" if is_icmp_ok else "%100")
+
+        if is_http_ok:
+            reach_txt = f"HTTP {res.http_status} Açık"
+            reach_col = colors["status_success"]
+        elif is_icmp_ok:
+            reach_txt = "ICMP Açık"
+            reach_col = colors["status_success"]
+        elif res.http_status > 0:
+            reach_txt = f"HTTP {res.http_status}"
+            reach_col = colors["status_warning"]
+        else:
+            reach_txt = "Yanıt Yok"
+            reach_col = colors["text_muted"] if is_honest_unmeasured else colors["status_error"]
+
+        self.lbl_http_v.setText(reach_txt)
+        self.lbl_http_v.setStyleSheet(
+            f"background: transparent; border: none; color: {reach_col}; font-family: monospace; font-weight: bold; font-size: 11px;"
+        )
 
         if res.download_mbps > 0:
+            self.sub_label.setText(f"Hedef: {target_disp}")
             self.speed_val_label.setText(f"{res.download_mbps:.1f} Mbps")
             self.speed_val_label.setStyleSheet(
-                f"background: transparent; border: none; color: {self.accent_color}; font-weight: 900;"
+                f"background: transparent; border: none; color: {self.accent_color}; font-weight: 900; font-size: 22px;"
             )
+            if res.download_mbps >= 30.0:
+                badge_bg = "#022c22" if is_dark else "#dcfce7"
+                badge_fg = colors["status_success"]
+            else:
+                badge_bg = "#451a03" if is_dark else "#fef3c7"
+                badge_fg = colors["status_warning"]
+            badge_txt = (res.status_desc or "Ölçüldü")[:36]
+        elif is_honest_unmeasured:
+            # Honest telemetry when no iPerf3 server exists on LAN (info badge, not red failure!)
+            rtt_note = f"{res.latency_ms:.1f} ms" if res.latency_ms > 0 else reach_txt
+            self.sub_label.setText(f"Hedef: {target_disp} ({rtt_note})"[:44])
+            self.speed_val_label.setText("0.0 Mbps • Ölçülemedi")
+            self.speed_val_label.setStyleSheet(
+                f"background: transparent; border: none; color: {colors['accent_cyan']}; font-weight: 800; font-size: 15px;"
+            )
+            badge_bg = "#083344" if is_dark else "#e0f2fe"
+            badge_fg = colors["accent_cyan"]
+            if any(k in desc_low for k in ("iperf", "ölçülemedi")):
+                badge_txt = f"ℹ {res.status_desc}"[:38]
+            else:
+                badge_txt = "ℹ iPerf3 Hedefi Yok / Ölçülemedi"
         else:
+            self.sub_label.setText(f"Hedef: {target_disp}")
             self.speed_val_label.setText("0.0 Mbps")
             self.speed_val_label.setStyleSheet(
-                f"background: transparent; border: none; color: {colors['status_error']}; font-weight: 900;"
+                f"background: transparent; border: none; color: {colors['status_error']}; font-weight: 900; font-size: 22px;"
             )
-
-        if res.download_mbps >= 30.0:
-            badge_bg = "#022c22" if is_dark else "#dcfce7"
-            badge_fg = colors["status_success"]
-        elif res.download_mbps > 0:
-            badge_bg = "#451a03" if is_dark else "#fef3c7"
-            badge_fg = colors["status_warning"]
-        else:
             badge_bg = "#450a0a" if is_dark else "#fee2e2"
             badge_fg = colors["status_error"]
+            badge_txt = (res.status_desc or "Erişim Yok")[:36]
 
-        self.quality_badge.setText(res.status_desc)
+        self.quality_badge.setText(badge_txt)
         self.quality_badge.setStyleSheet(f"""
             background-color: {badge_bg};
             color: {badge_fg};
@@ -225,11 +298,6 @@ class SpeedColumnCard(QFrame):
             border-radius: 4px;
             padding: 2px 8px;
         """)
-
-        self.lbl_rtt_v.setText(f"{res.latency_ms:.1f} ms" if res.latency_ms > 0 else "N/A")
-        self.lbl_jit_v.setText(f"{res.jitter_ms:.1f} ms" if res.jitter_ms > 0 else "0.0 ms")
-        self.lbl_loss_v.setText(f"%{res.packet_loss_pct:.0f}")
-        self.lbl_http_v.setText(f"{res.http_status} OK" if res.http_status in (200, 204, 301, 302) else "Hata")
 
 
 class SpeedTestView(QWidget):
@@ -240,6 +308,7 @@ class SpeedTestView(QWidget):
     def __init__(self, parent: QWidget = None):
         super().__init__(parent)
         self.engine: Optional[SpeedTestEngine] = None
+        self._summary_state = "idle"  # "idle", "running", "done", "error"
         self._init_ui()
         self.update_theme()
 
@@ -258,11 +327,12 @@ class SpeedTestView(QWidget):
         self.back_btn.setCursor(Qt.PointingHandCursor)
         self.back_btn.clicked.connect(self.back_requested.emit)
 
-        self.title_lbl = QLabel("Ağ Hız Testi (İç Ağ Hat Kapasitesi & Dış Ağ Throughput)")
+        self.title_lbl = QLabel("Ağ Hız Testi (İç Ağ LAN & Dış Ağ WAN)")
         title_font = QFont("DejaVu Sans", 11, QFont.Bold)
         self.title_lbl.setFont(title_font)
 
         self.summary_badge = QLabel("HAZIR")
+        self.summary_badge.setTextFormat(Qt.PlainText)
         badge_font = QFont("DejaVu Sans Mono", 9, QFont.Bold)
         self.summary_badge.setFont(badge_font)
 
@@ -289,34 +359,41 @@ class SpeedTestView(QWidget):
         cards_layout.setSpacing(12)
 
         self.internal_card = SpeedColumnCard(
-            title="İÇ AĞ (DEÜ KAMPÜS / LAN)",
-            subtitle="Hedef: Kampüs Omurga & www.deu.edu.tr",
+            title="İÇ AĞ (KAMPÜS / LAN)",
+            subtitle="Hedef: Yerel Ağ Omurgası / iPerf3",
             accent_color="#10b981",
+            is_internal=True,
         )
 
         self.external_card = SpeedColumnCard(
             title="DIŞ AĞ (İNTERNET / CDN)",
-            subtitle="Hedef: Global CDN (Cloudflare / Google)",
+            subtitle="Hedef: Küresel CDN (Cloudflare / HTTP)",
             accent_color="#06b6d4",
+            is_internal=False,
         )
 
         cards_layout.addWidget(self.internal_card)
         cards_layout.addWidget(self.external_card)
 
         # 4. Bottom Footer Info Bar
+        from PySide6.QtWidgets import QSizePolicy
+        self.internal_card.sub_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.external_card.sub_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+
         self.footer = QFrame()
         self.footer.setFixedHeight(34)
         f_layout = QHBoxLayout(self.footer)
         f_layout.setContentsMargins(12, 0, 12, 0)
 
         self.footer_label = QLabel(
-            "İç ağ: iperf3 / soket tamponu ve paket-treni (packet-train) ile gerçek Gigabit LAN kapasitesini ölçer."
+            "İç ağ: Yalnızca aktif iPerf3 (TCP/5201) varsa kapasiteyi; yoksa gecikme ve erişimi raporlar."
         )
-        f_font = QFont("DejaVu Sans Mono", 9)
+        self.footer_label.setTextFormat(Qt.PlainText)
+        self.footer_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        f_font = QFont("DejaVu Sans Mono", 8)
         self.footer_label.setFont(f_font)
 
-        f_layout.addWidget(self.footer_label)
-        f_layout.addStretch()
+        f_layout.addWidget(self.footer_label, 1)
 
         main_layout.addLayout(header)
         main_layout.addWidget(self.progress_bar)
@@ -324,6 +401,7 @@ class SpeedTestView(QWidget):
         main_layout.addWidget(self.footer)
 
     def update_theme(self):
+        is_dark = ThemeManager.get_current_theme() == config.THEME_DARK
         colors = ThemeManager.get_colors()
         self.internal_card.accent_color = colors["status_success"]
         self.external_card.accent_color = colors["accent_cyan"]
@@ -347,10 +425,25 @@ class SpeedTestView(QWidget):
             }}
         """)
         self.footer_label.setStyleSheet(f"background: transparent; color: {colors['text_secondary']};")
+
+        if self._summary_state == "running":
+            s_bg = "#022c22" if is_dark else "#dcfce7"
+            s_fg = colors["status_success"]
+        elif self._summary_state == "done":
+            s_bg = "#022c22" if is_dark else "#dcfce7"
+            s_fg = colors["status_success"]
+        elif self._summary_state == "error":
+            s_bg = "#450a0a" if is_dark else "#fee2e2"
+            s_fg = colors["status_error"]
+        else:
+            s_bg = "transparent"
+            s_fg = colors["text_secondary"]
+
+        border_col = s_fg if self._summary_state != "idle" else colors["card_border"]
         self.summary_badge.setStyleSheet(f"""
-            background-color: transparent;
-            color: {colors['text_secondary']};
-            border: 1px solid {colors['card_border']};
+            background-color: {s_bg};
+            color: {s_fg};
+            border: 1px solid {border_col};
             border-radius: 4px;
             padding: 3px 10px;
         """)
@@ -359,19 +452,13 @@ class SpeedTestView(QWidget):
 
     def start_speed_test(self):
         """Execute non-blocking background speed measurement."""
-        colors = ThemeManager.get_colors()
         self.start_btn.setEnabled(False)
+        self._summary_state = "running"
         self.summary_badge.setText("TEST EDİLİYOR...")
-        self.summary_badge.setStyleSheet(f"""
-            background-color: rgba(16, 185, 129, 0.15);
-            color: {colors['status_success']};
-            border: 1px solid {colors['status_success']};
-            border-radius: 4px;
-            padding: 3px 10px;
-        """)
         self.progress_bar.setValue(10)
         self.internal_card.set_running()
         self.external_card.set_running()
+        self.update_theme()
 
         self.engine = SpeedTestEngine(simulate=False)
 
@@ -387,35 +474,27 @@ class SpeedTestView(QWidget):
         QThreadPool.globalInstance().start(self._active_worker)
 
     def _on_test_finished(self, report: DualSpeedTestReport):
-        is_dark = ThemeManager.get_current_theme() == config.THEME_DARK
-        colors = ThemeManager.get_colors()
         self.progress_bar.setValue(100)
         self.start_btn.setEnabled(True)
+        self._summary_state = "done"
         self.summary_badge.setText("TAMAMLANDI")
-        bg = "#022c22" if is_dark else "#dcfce7"
-        fg = colors["status_success"]
-        self.summary_badge.setStyleSheet(f"""
-            background-color: {bg};
-            color: {fg};
-            border: 1px solid {fg};
-            border-radius: 4px;
-            padding: 3px 10px;
-        """)
 
         self.internal_card.update_result(report.internal)
         self.external_card.update_result(report.external)
 
+        if report.internal.download_mbps <= 0.0:
+            rtt_part = f"RTT: {report.internal.latency_ms:.1f} ms" if report.internal.latency_ms > 0 else "ICMP yanıtı yok"
+            self.footer_label.setText(
+                f"ℹ İç ağda iPerf3 hedefi yok; yapay tahmin yerine gerçek erişim ({rtt_part}) raporlandı."
+            )
+        else:
+            self.footer_label.setText(
+                f"✓ İç ağ ({report.internal.download_mbps:.1f} Mbps) ve dış ağ ({report.external.download_mbps:.1f} Mbps) ölçümü tamamlandı."
+            )
+        self.update_theme()
+
     def _on_test_error(self, err_tuple):
-        is_dark = ThemeManager.get_current_theme() == config.THEME_DARK
-        colors = ThemeManager.get_colors()
         self.start_btn.setEnabled(True)
+        self._summary_state = "error"
         self.summary_badge.setText("HATA")
-        bg = "#450a0a" if is_dark else "#fee2e2"
-        fg = colors["status_error"]
-        self.summary_badge.setStyleSheet(f"""
-            background-color: {bg};
-            color: {fg};
-            border: 1px solid {fg};
-            border-radius: 4px;
-            padding: 3px 10px;
-        """)
+        self.update_theme()

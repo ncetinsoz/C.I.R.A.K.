@@ -5,6 +5,8 @@ Supports seamless Dark & Light Industrial themes.
 """
 
 import json
+import os
+from datetime import datetime
 from pathlib import Path
 import time
 from typing import List, Optional
@@ -19,6 +21,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QFrame,
     QProgressBar,
+    QSizePolicy,
 )
 from cirak import config
 from cirak.backend.autotest import AutoTestRunner
@@ -42,38 +45,44 @@ class AutoTestStepCard(QFrame):
 
     def _init_ui(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 10, 12, 10)
+        layout.setContentsMargins(10, 8, 10, 8)
         layout.setSpacing(4)
 
         # Header: Step Title and Status Badge
         header_layout = QHBoxLayout()
         header_layout.setContentsMargins(0, 0, 0, 0)
+        header_layout.setSpacing(4)
 
         self.title_label = QLabel(f"{self.step_num}. {self.step_title}")
         self.title_label.setObjectName("AutoTestStepTitle")
-        t_font = QFont("DejaVu Sans", 10, QFont.Bold)
+        t_font = QFont("DejaVu Sans", 9, QFont.Bold)
         self.title_label.setFont(t_font)
 
         self.status_badge = QLabel("BEKLİYOR")
         self.status_badge.setObjectName("AutoTestStepBadge")
-        b_font = QFont("DejaVu Sans Mono", 9, QFont.Bold)
+        self.status_badge.setTextFormat(Qt.PlainText)
+        b_font = QFont("DejaVu Sans Mono", 8, QFont.Bold)
         self.status_badge.setFont(b_font)
         self.status_badge.setAlignment(Qt.AlignCenter)
-        self.status_badge.setFixedHeight(22)
+        self.status_badge.setFixedHeight(20)
 
         header_layout.addWidget(self.title_label)
         header_layout.addStretch()
         header_layout.addWidget(self.status_badge)
 
-        # Detail lines
+        # Detail lines (PlainText enforced + Ignored horizontal policy for zero 800px overflow)
         self.line1 = QLabel("Henüz test edilmedi")
         self.line1.setObjectName("AutoTestStepLine1")
-        l1_font = QFont("DejaVu Sans Mono", 10, QFont.Bold)
+        self.line1.setTextFormat(Qt.PlainText)
+        self.line1.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        l1_font = QFont("DejaVu Sans Mono", 9, QFont.Bold)
         self.line1.setFont(l1_font)
 
         self.line2 = QLabel("")
         self.line2.setObjectName("AutoTestStepLine2")
-        l2_font = QFont("DejaVu Sans Mono", 9)
+        self.line2.setTextFormat(Qt.PlainText)
+        self.line2.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        l2_font = QFont("DejaVu Sans Mono", 8)
         self.line2.setFont(l2_font)
 
         layout.addLayout(header_layout)
@@ -125,8 +134,10 @@ class AutoTestStepCard(QFrame):
 
     def set_running(self):
         self._last_state = "running"
+        is_dark = ThemeManager.get_current_theme() == config.THEME_DARK
         colors = ThemeManager.get_colors()
         accent = colors["accent_cyan"]
+        run_bg = "#083344" if is_dark else "#e0f2fe"
         self.title_label.setStyleSheet(
             f"background: transparent; border: none; color: {colors['text_primary']}; font-weight: 700;"
         )
@@ -144,7 +155,7 @@ class AutoTestStepCard(QFrame):
         self.status_badge.setText("TEST EDİLİYOR...")
         self.status_badge.setStyleSheet(f"""
             QLabel#AutoTestStepBadge {{
-                background-color: rgba(6, 182, 212, 0.15);
+                background-color: {run_bg};
                 color: {accent};
                 border: 1px solid {accent};
                 border-radius: 4px;
@@ -164,7 +175,7 @@ class AutoTestStepCard(QFrame):
         )
 
         if result.status == TestStatus.PASSED:
-            badge_text = f"✓ {result.duration_ms:.0f} ms" if (result.duration_ms > 0 and self.step_num in (3, 4, 5, 6)) else "✓ PASS"
+            badge_text = f"✓ {result.duration_ms:.0f} ms" if (result.duration_ms > 0 and self.step_num in (3, 4, 5, 6)) else "✓ BAŞARILI"
             border_color = colors["status_success"]
             badge_bg = "#022c22" if is_dark else "#dcfce7"
             badge_style = f"""
@@ -194,7 +205,7 @@ class AutoTestStepCard(QFrame):
             line1_color = colors["text_primary"]
             line2_color = border_color
         elif result.status == TestStatus.FAILED:
-            badge_text = "✗ FAIL"
+            badge_text = "✗ BAŞARISIZ"
             border_color = colors["status_error"]
             badge_bg = "#450a0a" if is_dark else "#fee2e2"
             badge_style = f"""
@@ -238,11 +249,11 @@ class AutoTestStepCard(QFrame):
         self.status_badge.setStyleSheet(badge_style)
 
         summary_parts = result.summary.split("|")
-        self.line1.setText(summary_parts[0].strip() if summary_parts else result.summary)
+        self.line1.setText((summary_parts[0].strip() if summary_parts else result.summary)[:52])
         self.line1.setStyleSheet(f"background: transparent; color: {line1_color};")
 
         if len(summary_parts) > 1:
-            self.line2.setText(" | ".join(p.strip() for p in summary_parts[1:]))
+            self.line2.setText(" | ".join(p.strip() for p in summary_parts[1:])[:56])
             self.line2.setStyleSheet(f"background: transparent; color: {line2_color};")
         else:
             self.line2.setText(f"Süre: {result.duration_ms:.1f} ms" if result.duration_ms > 0 else "")
@@ -276,11 +287,12 @@ class AutoTestView(QWidget):
         self.back_btn.setCursor(Qt.PointingHandCursor)
         self.back_btn.clicked.connect(self.back_requested.emit)
 
-        self.title_lbl = QLabel("AutoTest (10 Saniyede Tam Sağlık Raporu)")
+        self.title_lbl = QLabel("Otomatik Test (L1–L7 Doğrulama)")
         title_font = QFont("DejaVu Sans", 11, QFont.Bold)
         self.title_lbl.setFont(title_font)
 
         self.summary_badge = QLabel("HAZIR")
+        self.summary_badge.setTextFormat(Qt.PlainText)
         badge_font = QFont("DejaVu Sans Mono", 9, QFont.Bold)
         self.summary_badge.setFont(badge_font)
 
@@ -307,12 +319,12 @@ class AutoTestView(QWidget):
         cards_grid.setSpacing(10)
         cards_grid.setContentsMargins(0, 0, 0, 0)
 
-        self.card_l1 = AutoTestStepCard(1, "Fiziksel Link")
-        self.card_l2 = AutoTestStepCard(2, "Switch & Port (CDP/LLDP)")
+        self.card_l1 = AutoTestStepCard(1, "Fiziksel Bağlantı")
+        self.card_l2 = AutoTestStepCard(2, "Switch & Port")
         self.card_l3 = AutoTestStepCard(3, "DHCP Sunucusu")
-        self.card_l4 = AutoTestStepCard(4, "Gateway Ping")
+        self.card_l4 = AutoTestStepCard(4, "Ağ Geçidi Erişimi")
         self.card_l5 = AutoTestStepCard(5, "DNS Çözümleme")
-        self.card_l6 = AutoTestStepCard(6, "Erişim Testi")
+        self.card_l6 = AutoTestStepCard(6, "Dış Ağ Erişimi")
 
         self.cards: List[AutoTestStepCard] = [
             self.card_l1, self.card_l2, self.card_l3,
@@ -332,7 +344,9 @@ class AutoTestView(QWidget):
         f_layout = QHBoxLayout(self.footer)
         f_layout.setContentsMargins(12, 0, 12, 0)
 
-        self.footer_text = QLabel("Tüm L1-L7 katmanlarını gerçek ağ donanımı üzerinden test eder.")
+        self.footer_text = QLabel("Tüm L1–L7 katmanlarını gerçek ağ donanımı üzerinden doğrular.")
+        self.footer_text.setTextFormat(Qt.PlainText)
+        self.footer_text.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         f_font = QFont("DejaVu Sans Mono", 9)
         self.footer_text.setFont(f_font)
 
@@ -340,8 +354,7 @@ class AutoTestView(QWidget):
         self.save_btn.setFixedHeight(24)
         self.save_btn.clicked.connect(self._save_report)
 
-        f_layout.addWidget(self.footer_text)
-        f_layout.addStretch()
+        f_layout.addWidget(self.footer_text, 1)
         f_layout.addWidget(self.save_btn)
 
         main_layout.addLayout(header)
@@ -351,6 +364,7 @@ class AutoTestView(QWidget):
 
     def update_theme(self):
         """Update AutoTestView and all 6 step cards for Dark and Light mode."""
+        is_dark = ThemeManager.get_current_theme() == config.THEME_DARK
         colors = ThemeManager.get_colors()
         self.title_lbl.setStyleSheet(f"background: transparent; color: {colors['accent_cyan']}; font-weight: 800;")
         self.footer.setStyleSheet(f"""
@@ -364,15 +378,29 @@ class AutoTestView(QWidget):
         self.save_btn.setStyleSheet(f"""
             QPushButton {{
                 background-color: {colors['accent_cyan']};
-                color: #ffffff;
+                color: {'#020617' if is_dark else '#ffffff'};
                 border: none;
                 border-radius: 4px;
                 padding: 2px 8px;
                 font-size: 11px;
-                font-weight: 700;
+                font-weight: 800;
             }}
         """)
-        if not self.last_report:
+        if self.last_report is not None:
+            if self.last_report.overall_passed:
+                bg = "#022c22" if is_dark else "#dcfce7"
+                fg = colors["status_success"]
+            else:
+                bg = "#451a03" if is_dark else "#fef3c7"
+                fg = colors["status_warning"]
+            self.summary_badge.setStyleSheet(f"""
+                background-color: {bg};
+                color: {fg};
+                border: 1px solid {fg};
+                border-radius: 4px;
+                padding: 3px 10px;
+            """)
+        else:
             self.summary_badge.setStyleSheet(f"""
                 background-color: transparent;
                 color: {colors['text_secondary']};
@@ -385,11 +413,13 @@ class AutoTestView(QWidget):
 
     def start_autotest(self):
         """Execute real network diagnostic suite on background thread safely via Qt Signals."""
+        is_dark = ThemeManager.get_current_theme() == config.THEME_DARK
         colors = ThemeManager.get_colors()
         self.retest_btn.setEnabled(False)
+        self.save_btn.setText("📄 Raporu Kaydet (JSON)")
         self.summary_badge.setText("TEST BAŞLATILDI...")
         self.summary_badge.setStyleSheet(f"""
-            background-color: rgba(6, 182, 212, 0.15);
+            background-color: {'#083344' if is_dark else '#e0f2fe'};
             color: {colors['accent_cyan']};
             border: 1px solid {colors['accent_cyan']};
             border-radius: 4px;
@@ -431,42 +461,60 @@ class AutoTestView(QWidget):
         self.last_report = report
         self.retest_btn.setEnabled(True)
         self.progress_bar.setValue(100)
-        is_dark = ThemeManager.get_current_theme() == config.THEME_DARK
-        colors = ThemeManager.get_colors()
 
         sec = report.total_duration_ms / 1000.0
         self.footer_text.setText(f"Süre: {sec:.1f} saniye • {report.passed_count}/6 test başarıyla tamamlandı.")
 
         if report.overall_passed:
             self.summary_badge.setText(f"✓ TÜM TESTLER GEÇTİ ({report.passed_count}/6)")
-            bg = "#022c22" if is_dark else "#dcfce7"
-            fg = colors["status_success"]
         else:
             self.summary_badge.setText(f"! TEST TAMAMLANDI ({report.passed_count}/6)")
-            bg = "#451a03" if is_dark else "#fef3c7"
-            fg = colors["status_warning"]
-
-        self.summary_badge.setStyleSheet(f"""
-            background-color: {bg};
-            color: {fg};
-            border: 1px solid {fg};
-            border-radius: 4px;
-            padding: 3px 10px;
-        """)
+        self.update_theme()
 
     def _on_autotest_error(self, err_tuple):
         self.retest_btn.setEnabled(True)
         self.summary_badge.setText("HATA OLUŞTU")
 
-    def _save_report(self):
+    def _save_report(self) -> Optional[Path]:
         if not self.last_report:
-            return
+            return None
+        now = datetime.now()
         report_data = {
-            "timestamp": time.time(),
+            "timestamp": now.isoformat(timespec="seconds"),
+            "epoch": time.time(),
             "overall_passed": self.last_report.overall_passed,
             "duration_ms": self.last_report.total_duration_ms,
-            "steps": [s.__dict__ for s in self.last_report.steps],
+            "steps": [
+                {
+                    "name": s.name,
+                    "status": s.status.value if hasattr(s.status, "value") else str(s.status),
+                    "summary": s.summary,
+                    "duration_ms": s.duration_ms,
+                    "details": s.details,
+                }
+                for s in self.last_report.steps
+            ],
         }
-        out_file = Path("/tmp/cirak_autotest_report.json")
-        out_file.write_text(json.dumps(report_data, indent=2, ensure_ascii=False))
-        self.save_btn.setText("✓ Kaydedildi!")
+        reports_dir = Path.home() / ".local" / "share" / "cirak" / "reports"
+        try:
+            reports_dir.mkdir(parents=True, exist_ok=True)
+            os.chmod(reports_dir, 0o700)
+            stamp = now.strftime("%Y%m%d_%H%M%S_%f")
+            out_file = reports_dir / f"autotest_{stamp}.json"
+            payload = json.dumps(report_data, indent=2, ensure_ascii=False).encode("utf-8")
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+            if hasattr(os, "O_NOFOLLOW"):
+                flags |= os.O_NOFOLLOW
+            fd = os.open(str(out_file), flags, 0o600)
+            try:
+                os.write(fd, payload)
+                os.fchmod(fd, 0o600)
+            finally:
+                os.close(fd)
+            self.save_btn.setText("✓ Kaydedildi!")
+            self.footer_text.setText(f"Güvenli rapor kaydedildi (0600): {out_file.name}")
+            return out_file
+        except OSError:
+            self.save_btn.setText("✗ Kayıt Hatası")
+            self.footer_text.setText("Rapor dizinine yazılamadı (~/.local/share/cirak/reports).")
+            return None

@@ -42,14 +42,16 @@ class BottomBar(QFrame):
         disc_font = QFont("DejaVu Sans Mono", 9)
         self.lbl_disc_title.setFont(disc_font)
 
+        from PySide6.QtWidgets import QSizePolicy
         self.lbl_disc_val = QLabel("Dinleniyor (CDP / LLDP bekleniyor...)")
+        self.lbl_disc_val.setTextFormat(Qt.PlainText)
+        self.lbl_disc_val.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.lbl_disc_val.setFont(disc_font)
 
         left_box.addWidget(self.lbl_disc_title)
-        left_box.addWidget(self.lbl_disc_val)
+        left_box.addWidget(self.lbl_disc_val, 1)
 
-        layout.addLayout(left_box)
-        layout.addStretch()
+        layout.addLayout(left_box, 1)
 
         # 2. Right Section: Real IP (Clean IPv4 without CIDR mask)
         right_box = QHBoxLayout()
@@ -61,6 +63,7 @@ class BottomBar(QFrame):
         self.lbl_ip_title.setFont(ip_font)
 
         self.lbl_ip_val = QLabel("Bağlantı Yok")
+        self.lbl_ip_val.setTextFormat(Qt.PlainText)
         self.lbl_ip_val.setFont(ip_font)
 
         right_box.addWidget(self.lbl_ip_title)

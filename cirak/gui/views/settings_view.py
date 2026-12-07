@@ -3,7 +3,7 @@ Settings & Profile View for Ç.I.R.A.K. (LinkRunner AT 2000 Grade).
 Provides touch-optimized configuration for:
   1. IP Configuration: Automatic (DHCP) or Static IPv4 (IP, CIDR Prefix, Gateway, DNS)
   2. Layer 2 Override: IEEE 802.1Q VLAN ID Tagging & Custom MAC Address Spoofing/Cloning
-  3. Date/Time & NTP Synchronization (Default: time.deu.edu.tr)
+  3. Date/Time & NTP Synchronization (NTPv4 UDP/123)
   4. Display Theme: Dark Mode (Default) / Soft Industrial Light Mode
   5. System Specifications Popup Modal (Hardware & Software telemetry at a glance)
 Includes direct tap-to-open Touch Keyboard/Keypad on all inputs, large tactile VLAN/MAC toggle buttons,
@@ -180,26 +180,40 @@ class TouchKeypadDialog(QDialog):
 
         hdr_row = QHBoxLayout()
         lbl_title = QLabel(f"⌨ {title}")
+        lbl_title.setTextFormat(Qt.PlainText)
         lbl_title.setFont(QFont("DejaVu Sans", 11, QFont.Bold))
         hdr_row.addWidget(lbl_title)
         hdr_row.addStretch()
+
+        self.btn_toggle_mask: Optional[QPushButton] = None
+        if self.mode in ("password", "snmp"):
+            self.btn_toggle_mask = QPushButton("Göster")
+            self.btn_toggle_mask.setFixedSize(64, 26)
+            self.btn_toggle_mask.setCursor(Qt.PointingHandCursor)
+            self.btn_toggle_mask.setStyleSheet(
+                f"font-size: 10px; font-weight: 800; color: {colors['accent_cyan']}; border: 1px solid {colors['accent_cyan']}; padding: 1px 6px;"
+            )
+            self.btn_toggle_mask.clicked.connect(self._toggle_input_mask)
+            hdr_row.addWidget(self.btn_toggle_mask)
         layout.addLayout(hdr_row)
 
         self.input_edit = QLineEdit(initial_value)
         self.input_edit.setFixedHeight(36)
+        if self.mode in ("password", "snmp"):
+            self.input_edit.setEchoMode(QLineEdit.Password)
         layout.addWidget(self.input_edit)
 
         if self.mode in ("host", "email", "password", "snmp"):
             preset_row = QHBoxLayout()
             preset_row.setSpacing(6)
             if self.mode == "email":
-                presets = ("@deu.edu.tr", "@ogr.deu.edu.tr", "eduroam", ".edu.tr")
+                presets = ("@kurum.edu.tr", "@ogr.kurum.edu.tr", "eduroam", ".edu.tr")
             elif self.mode == "snmp":
-                presets = ("public", "private", "deu-snmp", "campus-ro")
+                presets = ("public",)
             elif self.mode == "password":
                 presets = ("@", "!", "#", "$", "%", "&", "*", "?")
             else:
-                presets = ("time.deu.edu.tr", "pool.ntp.org", "tr.pool.ntp.org", ".edu.tr", ".com")
+                presets = ("ntp.example.org", "pool.ntp.org", "tr.pool.ntp.org", ".edu.tr", ".example")
 
             for preset in presets:
                 p_btn = QPushButton(preset)
@@ -209,6 +223,8 @@ class TouchKeypadDialog(QDialog):
                 )
                 p_btn.clicked.connect(lambda checked=False, val=preset: self._on_preset(val))
                 preset_row.addWidget(p_btn)
+            if len(presets) <= 2:
+                preset_row.addStretch()
             layout.addLayout(preset_row)
 
             # Full QWERTY + Numbers + Shift
@@ -257,7 +273,7 @@ class TouchKeypadDialog(QDialog):
                     "1", "2", "3", "⌫",
                     "4", "5", "6", "Temizle",
                     "7", "8", "9", ".",
-                    "0", "192.", "168.", "10.",
+                    "0", "192.", "0.", "2.",
                 ]
                 cols = 4
 
@@ -284,6 +300,16 @@ class TouchKeypadDialog(QDialog):
         bottom.addWidget(btn_cancel, 1)
         bottom.addWidget(btn_ok, 2)
         layout.addLayout(bottom)
+
+    def _toggle_input_mask(self):
+        if self.input_edit.echoMode() == QLineEdit.Password:
+            self.input_edit.setEchoMode(QLineEdit.Normal)
+            if self.btn_toggle_mask:
+                self.btn_toggle_mask.setText("Gizle")
+        else:
+            self.input_edit.setEchoMode(QLineEdit.Password)
+            if self.btn_toggle_mask:
+                self.btn_toggle_mask.setText("Göster")
 
     def _toggle_shift(self):
         self._upper = not self._upper
@@ -505,6 +531,7 @@ class SystemInfoDialog(QDialog):
             k_lbl = QLabel(k_txt)
             k_lbl.setStyleSheet(f"color: {colors['text_muted']}; font-size: 11px; font-weight: 800;")
             v_lbl = QLabel(v_txt)
+            v_lbl.setTextFormat(Qt.PlainText)
             v_lbl.setStyleSheet(
                 f"color: {v_col}; font-family: 'DejaVu Sans Mono', monospace; font-size: 11px; font-weight: 800;"
             )
@@ -568,24 +595,25 @@ class SettingsView(QWidget):
         self.back_btn.setCursor(Qt.PointingHandCursor)
         self.back_btn.clicked.connect(self.back_requested.emit)
 
-        self.title_lbl = QLabel("Ağ, VLAN/MAC & Sistem Ayarları")
+        self.title_lbl = QLabel("Ağ & Sistem Ayarları")
         title_font = QFont("DejaVu Sans", 11, QFont.Bold)
         self.title_lbl.setFont(title_font)
 
         self.status_badge = QLabel("HAZIR")
+        self.status_badge.setTextFormat(Qt.PlainText)
         self.status_badge.setFont(QFont("DejaVu Sans Mono", 8, QFont.Bold))
 
-        self.btn_wifi_connect = QPushButton("📶 Wi-Fi Bağlan")
+        self.btn_wifi_connect = QPushButton("📶 Wi-Fi")
         self.btn_wifi_connect.setFixedHeight(28)
         self.btn_wifi_connect.setCursor(Qt.PointingHandCursor)
         self.btn_wifi_connect.clicked.connect(self._open_wifi_connect_dialog)
 
-        self.btn_sys_info = QPushButton("ℹ️ Sistem Özellikleri")
+        self.btn_sys_info = QPushButton("ℹ️ Sistem")
         self.btn_sys_info.setFixedHeight(28)
         self.btn_sys_info.setCursor(Qt.PointingHandCursor)
         self.btn_sys_info.clicked.connect(self._open_system_info_dialog)
 
-        self.save_apply_btn = QPushButton("✓ Ağ Ayarlarını Uygula")
+        self.save_apply_btn = QPushButton("✓ Ayarları Uygula")
         self.save_apply_btn.setProperty("class", "PrimaryBtn")
         self.save_apply_btn.setFixedHeight(28)
         self.save_apply_btn.setCursor(Qt.PointingHandCursor)
@@ -754,6 +782,7 @@ class SettingsView(QWidget):
         mac_reset_row = QHBoxLayout()
         hw_mac = self.manager.get_permanent_mac("eth0")
         self.lbl_hw_mac = QLabel(f"Donanım MAC: {hw_mac}")
+        self.lbl_hw_mac.setTextFormat(Qt.PlainText)
         btn_reset_mac = QPushButton("Fabrika MAC'ine Dön")
         btn_reset_mac.setFixedHeight(22)
         btn_reset_mac.setStyleSheet("font-size: 9px; padding: 1px 6px;")
@@ -774,12 +803,13 @@ class SettingsView(QWidget):
         l_ntp.addWidget(self.lbl_ntp_hdr)
 
         self.lbl_sys_time = QLabel("Sistem Saati: --")
+        self.lbl_sys_time.setTextFormat(Qt.PlainText)
         l_ntp.addWidget(self.lbl_sys_time)
 
         ntp_row = QHBoxLayout()
         ntp_row.setSpacing(6)
         self.lbl_ntp_srv = QLabel("NTP Sunucu:")
-        self.edit_ntp = TouchableLineEdit(config.DEFAULT_NTP_SERVER)
+        self.edit_ntp = TouchableLineEdit(config.DEFAULT_NTP_SERVER or "pool.ntp.org")
         self.edit_ntp.setFixedHeight(26)
         btn_k_ntp = self._bind_touch_input("NTP Sunucu Adresi", self.edit_ntp, "host")
 
@@ -789,7 +819,8 @@ class SettingsView(QWidget):
         l_ntp.addLayout(ntp_row)
 
         ntp_btn_row = QHBoxLayout()
-        self.lbl_ntp_status = QLabel("Varsayılan: time.deu.edu.tr (UDP 123)")
+        self.lbl_ntp_status = QLabel("Varsayılan protokol: NTPv4 (UDP 123)")
+        self.lbl_ntp_status.setTextFormat(Qt.PlainText)
 
         self.btn_sync_ntp = QPushButton("🔄 NTP ile Şimdi Eşitle")
         self.btn_sync_ntp.setFixedHeight(25)

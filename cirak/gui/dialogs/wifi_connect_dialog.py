@@ -1,12 +1,12 @@
 """
-Touch-Optimized Wi-Fi & DEÜ Eduroam (802.1X WPA2-Enterprise) Connection Dialog.
+Touch-Optimized Wi-Fi & Kurumsal Eduroam (802.1X WPA2-Enterprise) Connection Dialog.
 Supports:
-  1. WPA2-Enterprise (802.1X / eduroam) with official DEÜ defaults (https://bid.deu.edu.tr/eduroam/):
+  1. WPA2-Enterprise (802.1X / eduroam) standard academic defaults:
      - EAP Method: TTLS (Default) or PEAP
-     - Phase 2 Auth: PAP (Default for DEÜ TTLS) or MSCHAPV2
-     - CA Certificate: Don't Validate (No external certificate file required)
-     - Corporate Identity: ad.soyad@deu.edu.tr or ogrencino@ogr.deu.edu.tr
-  2. WPA2-PSK / WPA3-SAE Personal Wi-Fi (Home / Lab / Hotspot)
+     - Phase 2 Auth: PAP (Default for TTLS) or MSCHAPV2
+     - CA Certificate: Optional / No external certificate file required
+     - Institutional Identity: kullanici@kurum.edu.tr
+  2. WPA2-PSK / WPA3-SAE Personal Wi-Fi (Lab / Hotspot)
   3. Open / Captive Portal Wi-Fi
 Accessible from TopBar Wi-Fi icon, WiFiView table/button, and SettingsView.
 """
@@ -112,14 +112,16 @@ class WiFiConnectDialog(QDialog):
 
         # Header
         hdr = QHBoxLayout()
-        title = QLabel("📶 KABLOSUZ AĞ (Wi-Fi & DEÜ EDUROAM 802.1X) BAĞLANTISI")
+        title = QLabel("📶 KABLOSUZ AĞ (Wi-Fi & EDUROAM 802.1X) BAĞLANTISI")
         title.setStyleSheet(f"color: {colors['accent_sky']}; font-size: 13px; font-weight: 900;")
 
         ap_info = self.scanner.get_active_ap_telemetry()
         conn_txt = f"Bağlı: {ap_info['ssid']} ({ap_info['signal_dbm']} dBm)" if ap_info else "wlan0: Bağlı Değil"
         self.badge_conn = QLabel(conn_txt)
+        self.badge_conn.setTextFormat(Qt.PlainText)
+        badge_bg = ("#022c22" if is_dark else "#dcfce7") if ap_info else ("#1e293b" if is_dark else "#cbd5e1")
         self.badge_conn.setStyleSheet(f"""
-            background-color: {'#022c22' if ap_info else ('#1e293b' if is_dark else '#e2e8f0')};
+            background-color: {badge_bg};
             color: {colors['status_success'] if ap_info else colors['text_secondary']};
             border: 1px solid {colors['status_success'] if ap_info else colors['card_border']};
             border-radius: 5px;
@@ -141,25 +143,25 @@ class WiFiConnectDialog(QDialog):
         c_layout.setContentsMargins(12, 10, 12, 10)
         c_layout.setSpacing(7)
 
-        # Row 1: SSID + Quick Campus SSID Presets
+        # Row 1: SSID + Quick Academic SSID Presets
         ssid_row = QHBoxLayout()
         ssid_row.setSpacing(6)
         lbl_ssid = QLabel("Ağ Adı (SSID):")
         lbl_ssid.setStyleSheet(f"color: {colors['text_secondary']}; font-size: 11px; font-weight: 800;")
         self.edit_ssid = TouchableLineEdit(self.ssid)
         self.edit_ssid.setFixedHeight(28)
-        self.edit_ssid.tapped.connect(lambda: self._open_kbd("Wi-Fi Ağ Adı (SSID)", self.edit_ssid, "host"))
+        self.edit_ssid.tapped.connect(lambda: self._open_kbd("Kablosuz Ağ Adı (SSID)", self.edit_ssid, "host"))
 
         btn_kbd_ssid = QPushButton("ABC")
         btn_kbd_ssid.setFixedSize(44, 28)
         btn_kbd_ssid.setStyleSheet("font-size: 10px; font-weight: bold; padding: 1px 4px;")
-        btn_kbd_ssid.clicked.connect(lambda: self._open_kbd("Wi-Fi Ağ Adı (SSID)", self.edit_ssid, "host"))
+        btn_kbd_ssid.clicked.connect(lambda: self._open_kbd("Kablosuz Ağ Adı (SSID)", self.edit_ssid, "host"))
 
         ssid_row.addWidget(lbl_ssid)
         ssid_row.addWidget(self.edit_ssid, 1)
         ssid_row.addWidget(btn_kbd_ssid)
 
-        for q_ssid, q_mode in (("eduroam", "eap"), ("DEU-Personel", "eap"), ("DEU-Misafir", "open")):
+        for q_ssid, q_mode in (("eduroam", "eap"), ("Kurum-Personel", "eap"), ("Kurum-Misafir", "open")):
             q_btn = QPushButton(q_ssid)
             q_btn.setFixedHeight(26)
             q_btn.setCursor(Qt.PointingHandCursor)
@@ -202,7 +204,7 @@ class WiFiConnectDialog(QDialog):
 
         lbl_eap = QLabel("EAP:")
         lbl_eap.setStyleSheet(f"color: {colors['text_secondary']}; font-size: 10px; font-weight: bold;")
-        self.btn_eap_ttls = QPushButton("TTLS (DEÜ)")
+        self.btn_eap_ttls = QPushButton("EAP-TTLS")
         self.btn_eap_ttls.setFixedHeight(26)
         self.btn_eap_ttls.clicked.connect(lambda: self._set_eap_method("ttls"))
 
@@ -212,7 +214,7 @@ class WiFiConnectDialog(QDialog):
 
         lbl_p2 = QLabel("Faz 2:")
         lbl_p2.setStyleSheet(f"color: {colors['text_secondary']}; font-size: 10px; font-weight: bold;")
-        self.btn_p2_pap = QPushButton("PAP (DEÜ)")
+        self.btn_p2_pap = QPushButton("PAP")
         self.btn_p2_pap.setFixedHeight(26)
         self.btn_p2_pap.clicked.connect(lambda: self._set_phase2("pap"))
 
@@ -220,18 +222,34 @@ class WiFiConnectDialog(QDialog):
         self.btn_p2_mschap.setFixedHeight(26)
         self.btn_p2_mschap.clicked.connect(lambda: self._set_phase2("mschapv2"))
 
-        lbl_cert = QLabel("✓ Sertifika: Gerekmez (Doğrulama)")
-        lbl_cert.setStyleSheet(f"color: {colors['status_success']}; font-size: 10px; font-weight: bold;")
+        lbl_dom = QLabel("Alan Eşleşmesi:")
+        lbl_dom.setStyleSheet(f"color: {colors['text_secondary']}; font-size: 10px; font-weight: bold;")
+        self.edit_domain_suffix = TouchableLineEdit(
+            getattr(self.settings_mgr.settings, "wifi_domain_suffix", "")
+        )
+        self.edit_domain_suffix.setPlaceholderText("kurum.edu.tr (Sistem CA)")
+        self.edit_domain_suffix.setFixedHeight(26)
+        self.edit_domain_suffix.tapped.connect(
+            lambda: self._open_kbd("RADIUS Sertifika Alan Eşleşmesi (domain-suffix-match)", self.edit_domain_suffix, "host")
+        )
+        self.btn_kbd_dom = QPushButton("⌨")
+        self.btn_kbd_dom.setFixedSize(32, 26)
+        self.btn_kbd_dom.setStyleSheet("font-size: 10px; font-weight: bold; padding: 1px 4px;")
+        self.btn_kbd_dom.clicked.connect(
+            lambda: self._open_kbd("RADIUS Sertifika Alan Eşleşmesi (domain-suffix-match)", self.edit_domain_suffix, "host")
+        )
 
         eap_l.addWidget(lbl_eap)
         eap_l.addWidget(self.btn_eap_ttls)
         eap_l.addWidget(self.btn_eap_peap)
-        eap_l.addSpacing(6)
+        eap_l.addSpacing(4)
         eap_l.addWidget(lbl_p2)
         eap_l.addWidget(self.btn_p2_pap)
         eap_l.addWidget(self.btn_p2_mschap)
-        eap_l.addStretch()
-        eap_l.addWidget(lbl_cert)
+        eap_l.addSpacing(6)
+        eap_l.addWidget(lbl_dom)
+        eap_l.addWidget(self.edit_domain_suffix, 1)
+        eap_l.addWidget(self.btn_kbd_dom)
         c_layout.addWidget(self.eap_params_frame)
 
         # Row 4 & 5: Identity & Password Grid
@@ -239,30 +257,28 @@ class WiFiConnectDialog(QDialog):
         cred_grid.setHorizontalSpacing(8)
         cred_grid.setVerticalSpacing(6)
 
-        self.lbl_identity = QLabel("Kurumsal E-Posta:")
+        self.lbl_identity = QLabel("Kurumsal Kimlik:")
         self.lbl_identity.setStyleSheet(f"color: {colors['text_secondary']}; font-size: 11px; font-weight: 800;")
         self.edit_identity = TouchableLineEdit(self.settings_mgr.settings.wifi_identity)
-        self.edit_identity.setPlaceholderText("ad.soyad@deu.edu.tr veya ogrencino@ogr.deu.edu.tr")
+        self.edit_identity.setPlaceholderText("kullanici@kurum.edu.tr")
         self.edit_identity.setFixedHeight(29)
         self.edit_identity.tapped.connect(
-            lambda: self._open_kbd("Kurumsal E-Posta (eduroam Kimliği)", self.edit_identity, "email")
+            lambda: self._open_kbd("Kurumsal Kimlik (kullanici@kurum.edu.tr)", self.edit_identity, "email")
         )
         self.btn_kbd_id = QPushButton("ABC")
         self.btn_kbd_id.setFixedSize(44, 29)
         self.btn_kbd_id.setStyleSheet("font-size: 10px; font-weight: bold; padding: 1px 4px;")
         self.btn_kbd_id.clicked.connect(
-            lambda: self._open_kbd("Kurumsal E-Posta (eduroam Kimliği)", self.edit_identity, "email")
+            lambda: self._open_kbd("Kurumsal Kimlik (kullanici@kurum.edu.tr)", self.edit_identity, "email")
         )
 
-        self.lbl_password = QLabel("Ağ Parolası:")
+        self.lbl_password = QLabel("Kurumsal Hesap Parolası:")
         self.lbl_password.setStyleSheet(f"color: {colors['text_secondary']}; font-size: 11px; font-weight: 800;")
         self.edit_password = TouchableLineEdit("")
-        self.edit_password.setPlaceholderText("Parolayı girmek için buraya dokunun...")
+        self.edit_password.setPlaceholderText("Parolayı girmek için dokunun...")
         self.edit_password.setEchoMode(QLineEdit.Password)
         self.edit_password.setFixedHeight(29)
-        self.edit_password.tapped.connect(
-            lambda: self._open_kbd("Wi-Fi / DEBİS Parolası", self.edit_password, "password")
-        )
+        self.edit_password.tapped.connect(self._open_password_kbd)
 
         pw_btn_box = QHBoxLayout()
         pw_btn_box.setSpacing(4)
@@ -275,9 +291,7 @@ class WiFiConnectDialog(QDialog):
         self.btn_kbd_pw = QPushButton("ABC")
         self.btn_kbd_pw.setFixedSize(44, 29)
         self.btn_kbd_pw.setStyleSheet("font-size: 10px; font-weight: bold; padding: 1px 4px;")
-        self.btn_kbd_pw.clicked.connect(
-            lambda: self._open_kbd("Wi-Fi / DEBİS Parolası", self.edit_password, "password")
-        )
+        self.btn_kbd_pw.clicked.connect(self._open_password_kbd)
         pw_btn_box.addWidget(self.btn_toggle_pw)
         pw_btn_box.addWidget(self.btn_kbd_pw)
 
@@ -293,6 +307,7 @@ class WiFiConnectDialog(QDialog):
         self.lbl_status = QLabel(
             "💡 Bilgi: Kablosuz bağlandığınızda (eth0 kablosu takılı değilken) tüm L1-L7 testleri, Hız Testi ve AP Keşfi wlan0 üzerinden çalışır."
         )
+        self.lbl_status.setTextFormat(Qt.PlainText)
         self.lbl_status.setWordWrap(True)
         self.lbl_status.setStyleSheet(f"color: {colors['text_secondary']}; font-size: 10px;")
         c_layout.addStretch()
@@ -312,8 +327,9 @@ class WiFiConnectDialog(QDialog):
         self.btn_disconnect = QPushButton("🔌 Bağlantıyı Kes")
         self.btn_disconnect.setFixedHeight(36)
         self.btn_disconnect.setCursor(Qt.PointingHandCursor)
+        disc_bg = "#7f1d1d" if is_dark else "#dc2626"
         self.btn_disconnect.setStyleSheet(
-            "background-color: #7f1d1d; color: #ffffff; border: 1px solid #ef4444; border-radius: 6px; font-weight: 800;"
+            f"background-color: {disc_bg}; color: #ffffff; border: 1px solid #ef4444; border-radius: 6px; font-weight: 800;"
         )
         self.btn_disconnect.clicked.connect(self._on_disconnect_clicked)
 
@@ -379,13 +395,19 @@ class WiFiConnectDialog(QDialog):
         self.edit_password.setVisible(not is_open)
         self.btn_toggle_pw.setVisible(not is_open)
         self.btn_kbd_pw.setVisible(not is_open)
-        self.lbl_password.setText("DEBİS / E-Posta Parolası:" if is_eap else "Wi-Fi Ağ Parolası:")
+        self.lbl_password.setText("Kurumsal Hesap Parolası:" if is_eap else "Kablosuz Ağ Parolası:")
+
+    def _open_password_kbd(self):
+        title = "Kurumsal Hesap Parolası" if self.auth_mode == "eap" else "Kablosuz Ağ Parolası"
+        self._open_kbd(title, self.edit_password, "password")
 
     def _toggle_password_visibility(self):
         if self.edit_password.echoMode() == QLineEdit.Password:
             self.edit_password.setEchoMode(QLineEdit.Normal)
+            self.btn_toggle_pw.setText("Gizle")
         else:
             self.edit_password.setEchoMode(QLineEdit.Password)
+            self.btn_toggle_pw.setText("Göster")
 
     def _open_kbd(self, title: str, line_edit: QLineEdit, mode: str):
         dlg = TouchKeypadDialog(title=title, initial_value=line_edit.text(), mode=mode, parent=self)
@@ -393,9 +415,11 @@ class WiFiConnectDialog(QDialog):
             line_edit.setText(dlg.result_text)
 
     def _on_connect_clicked(self):
+        colors = ThemeManager.get_colors()
         ssid = self.edit_ssid.text().strip()
         identity = self.edit_identity.text().strip()
         password = self.edit_password.text()
+        domain_suffix = self.edit_domain_suffix.text().strip() if self.auth_mode == "eap" else ""
 
         # Persist non-sensitive profile defaults
         s = self.settings_mgr.settings
@@ -405,12 +429,14 @@ class WiFiConnectDialog(QDialog):
         s.wifi_phase2_auth = self.phase2_auth
         if self.auth_mode == "eap":
             s.wifi_identity = identity
+            if hasattr(s, "wifi_domain_suffix"):
+                s.wifi_domain_suffix = domain_suffix
         self.settings_mgr.save()
 
         self.btn_connect.setEnabled(False)
         self.btn_connect.setText("Bağlanıyor...")
         self.lbl_status.setText(f"⏳ {ssid} ağına bağlanılıyor (Kimlik doğrulama ve DHCP bekleniyor)...")
-        self.lbl_status.setStyleSheet("color: #f59e0b; font-size: 11px; font-weight: bold;")
+        self.lbl_status.setStyleSheet(f"color: {colors['status_warning']}; font-size: 11px; font-weight: bold;")
 
         def _task():
             return self.scanner.connect_network(
@@ -420,6 +446,7 @@ class WiFiConnectDialog(QDialog):
                 password=password,
                 eap_method=self.eap_method,
                 phase2_auth=self.phase2_auth,
+                domain_suffix_match=domain_suffix,
             )
 
         self._worker = BaseWorker(_task)

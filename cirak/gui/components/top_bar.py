@@ -249,6 +249,7 @@ class TopBar(QFrame):
         # Profile
         self.profile_lbl = QLabel("Profil:")
         self.profile_val = QLabel(config.DEFAULT_PROFILE)
+        self.profile_val.setTextFormat(Qt.PlainText)
         prof_font = QFont("DejaVu Sans Mono", 9, QFont.Bold)
         self.profile_val.setFont(prof_font)
 
@@ -278,6 +279,7 @@ class TopBar(QFrame):
         self.eth_icon_label.setStyleSheet("background: transparent;")
 
         self.eth_text_label = QLabel("eth0")
+        self.eth_text_label.setTextFormat(Qt.PlainText)
         eth_font = QFont("DejaVu Sans Mono", 9, QFont.Bold)
         self.eth_text_label.setFont(eth_font)
         self.eth_text_label.setStyleSheet("background: transparent;")

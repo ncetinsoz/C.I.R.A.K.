@@ -56,7 +56,7 @@ class MainMenuView(QWidget):
         self.btn_rogue = MenuCard(
             icon_name="shield_alert",
             title="İleri Keşif",
-            description="Rogue DHCP, IP Çakışması & SNMP",
+            description="Yetkisiz DHCP, IP Çakışması & SNMP",
             accent_color="#f59e0b",
         )
         self.btn_rogue.clicked.connect(lambda: self.navigate_requested.emit("rogue"))
@@ -65,7 +65,7 @@ class MainMenuView(QWidget):
         self.btn_speed = MenuCard(
             icon_name="speedometer",
             title="Hız Testi",
-            description="İç Ağ (DEÜ) & Dış Ağ Throughput",
+            description="İç Ağ (LAN) & Dış Ağ Kapasitesi",
             accent_color="#10b981",
         )
         self.btn_speed.clicked.connect(lambda: self.navigate_requested.emit("speed"))

@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QFrame,
+    QLineEdit,
     QTableWidget,
     QTableWidgetItem,
     QHeaderView,
@@ -56,7 +57,7 @@ class SwitchSNMPDialog(QDialog):
         if not default_ip and gw and gw.get("gateway"):
             default_ip = gw["gateway"]
 
-        self.target_ip = default_ip or "194.27.65.1"
+        self.target_ip = default_ip or "192.0.2.1"
         self.community = initial_community.strip() or self.settings_mgr.settings.snmp_community or "public"
 
         self._init_ui()
@@ -101,7 +102,7 @@ class SwitchSNMPDialog(QDialog):
         layout.setContentsMargins(12, 8, 12, 8)
         layout.setSpacing(6)
 
-        # 1. Top Control Bar: Target IP + SNMP Community String + Query Button
+        # 1. Top Control Bar: Target IP + Masked SNMP Community + Query Button
         ctrl_frame = QFrame()
         ctrl_frame.setObjectName("SNMPBar")
         ctrl_l = QHBoxLayout(ctrl_frame)
@@ -111,21 +112,30 @@ class SwitchSNMPDialog(QDialog):
         lbl_ip = QLabel("Switch IP:")
         lbl_ip.setStyleSheet(f"color: {colors['text_secondary']}; font-size: 10px; font-weight: 800;")
         self.edit_ip = TouchableLineEdit(self.target_ip)
-        self.edit_ip.setFixedSize(130, 26)
+        self.edit_ip.setFixedSize(122, 26)
         self.edit_ip.tapped.connect(lambda: self._open_kbd("SNMP Hedef Switch IP", self.edit_ip, "ip"))
 
-        lbl_comm = QLabel("SNMP Community:")
+        lbl_comm = QLabel("SNMP Topluluk:")
         lbl_comm.setStyleSheet(f"color: {colors['text_secondary']}; font-size: 10px; font-weight: 800;")
         self.edit_comm = TouchableLineEdit(self.community)
-        self.edit_comm.setFixedSize(120, 26)
+        self.edit_comm.setEchoMode(QLineEdit.Password)
+        self.edit_comm.setFixedSize(104, 26)
         self.edit_comm.tapped.connect(
-            lambda: self._open_kbd("SNMP Community String", self.edit_comm, "snmp")
+            lambda: self._open_kbd("SNMP Topluluk Değeri", self.edit_comm, "snmp")
         )
-        btn_kbd_comm = QPushButton("ABC")
-        btn_kbd_comm.setFixedSize(44, 26)
-        btn_kbd_comm.setStyleSheet("font-size: 10px; font-weight: bold; padding: 1px 4px;")
+
+        self.btn_toggle_comm = QPushButton("Göster")
+        self.btn_toggle_comm.setFixedSize(52, 26)
+        self.btn_toggle_comm.setCursor(Qt.PointingHandCursor)
+        self.btn_toggle_comm.setStyleSheet("font-size: 10px; font-weight: bold; padding: 1px 4px;")
+        self.btn_toggle_comm.clicked.connect(self._toggle_comm_visibility)
+
+        btn_kbd_comm = QPushButton("⌨")
+        btn_kbd_comm.setFixedSize(34, 26)
+        btn_kbd_comm.setCursor(Qt.PointingHandCursor)
+        btn_kbd_comm.setStyleSheet("font-size: 11px; font-weight: bold; padding: 1px 4px;")
         btn_kbd_comm.clicked.connect(
-            lambda: self._open_kbd("SNMP Community String", self.edit_comm, "snmp")
+            lambda: self._open_kbd("SNMP Topluluk Değeri", self.edit_comm, "snmp")
         )
 
         self.btn_query = QPushButton("🔍 SNMP Sorgula")
@@ -143,9 +153,10 @@ class SwitchSNMPDialog(QDialog):
 
         ctrl_l.addWidget(lbl_ip)
         ctrl_l.addWidget(self.edit_ip)
-        ctrl_l.addSpacing(4)
+        ctrl_l.addSpacing(2)
         ctrl_l.addWidget(lbl_comm)
         ctrl_l.addWidget(self.edit_comm)
+        ctrl_l.addWidget(self.btn_toggle_comm)
         ctrl_l.addWidget(btn_kbd_comm)
         ctrl_l.addStretch()
         ctrl_l.addWidget(self.btn_query)
@@ -161,12 +172,15 @@ class SwitchSNMPDialog(QDialog):
 
         top_info = QHBoxLayout()
         self.lbl_sys_name = QLabel("Cihaz: Sorgulanıyor...")
+        self.lbl_sys_name.setTextFormat(Qt.PlainText)
         self.lbl_sys_name.setStyleSheet(f"color: {colors['accent_cyan']}; font-family: monospace; font-size: 11px; font-weight: 900;")
 
         self.lbl_temp_cpu = QLabel("Sıcaklık: -- °C | CPU: --%")
+        self.lbl_temp_cpu.setTextFormat(Qt.PlainText)
         self.lbl_temp_cpu.setStyleSheet(f"color: {colors['status_success']}; font-family: monospace; font-size: 11px; font-weight: 900;")
 
-        self.lbl_uptime = QLabel("Uptime: --")
+        self.lbl_uptime = QLabel("Çalışma Süresi: --")
+        self.lbl_uptime.setTextFormat(Qt.PlainText)
         self.lbl_uptime.setStyleSheet(f"color: {colors['accent_amber']}; font-family: monospace; font-size: 10px; font-weight: bold;")
 
         top_info.addWidget(self.lbl_sys_name)
@@ -176,6 +190,7 @@ class SwitchSNMPDialog(QDialog):
         top_info.addWidget(self.lbl_uptime)
 
         self.lbl_sys_descr = QLabel("Yazılım / IOS: --")
+        self.lbl_sys_descr.setTextFormat(Qt.PlainText)
         self.lbl_sys_descr.setStyleSheet(f"color: {colors['text_secondary']}; font-family: monospace; font-size: 10px;")
 
         sum_l.addLayout(top_info)
@@ -247,6 +262,14 @@ class SwitchSNMPDialog(QDialog):
         hdr_view.setSectionResizeMode(4, QHeaderView.ResizeToContents)
 
         layout.addWidget(self.table, 1)
+
+    def _toggle_comm_visibility(self):
+        if self.edit_comm.echoMode() == QLineEdit.Password:
+            self.edit_comm.setEchoMode(QLineEdit.Normal)
+            self.btn_toggle_comm.setText("Gizle")
+        else:
+            self.edit_comm.setEchoMode(QLineEdit.Password)
+            self.btn_toggle_comm.setText("Göster")
 
     def _open_kbd(self, title: str, line_edit: TouchableLineEdit, mode: str):
         dlg = TouchKeypadDialog(title=title, initial_value=line_edit.text(), mode=mode, parent=self)

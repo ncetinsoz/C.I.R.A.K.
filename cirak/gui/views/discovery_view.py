@@ -95,11 +95,13 @@ class DiscoveryView(QWidget):
         arp_hdr = QHBoxLayout()
         self.lbl_arp_title = QLabel("📊 IP Doluluk Oranı")
         self.lbl_subnet_tag = QLabel("Alt Ağ: /24")
+        self.lbl_subnet_tag.setTextFormat(Qt.PlainText)
         arp_hdr.addWidget(self.lbl_arp_title)
         arp_hdr.addStretch()
         arp_hdr.addWidget(self.lbl_subnet_tag)
 
         self.lbl_arp_value = QLabel("-- % (-- / 254 Aktif IP)")
+        self.lbl_arp_value.setTextFormat(Qt.PlainText)
         val_font = QFont("DejaVu Sans Mono", 13, QFont.Bold)
         self.lbl_arp_value.setFont(val_font)
 
@@ -148,7 +150,7 @@ class DiscoveryView(QWidget):
         slider_row.addWidget(self.blink_slider)
         slider_row.addWidget(self.lbl_safe)
 
-        self.blink_status = QLabel("Cisco portlarının kapanmaması (err-disable) için ≥3 sn önerilir.")
+        self.blink_status = QLabel("Kesintisiz PHY LED tanımlama (ethtool -p, link-flap yok).")
 
         self.btn_toggle_blink = QPushButton("Flaşörü Başlat (Blink)")
         self.btn_toggle_blink.setFixedHeight(26)
@@ -175,15 +177,16 @@ class DiscoveryView(QWidget):
 
         # Switch Panel Header
         sw_hdr = QHBoxLayout()
-        self.lbl_sw_title = QLabel("🔍 BAĞLI AĞ ANAHTARLAMA CİHAZI (SWITCH / AP)")
+        self.lbl_sw_title = QLabel("🔍 BAĞLI SWITCH / AP ANALİZİ")
 
         self.proto_badge = QLabel("DİNLENİYOR")
+        self.proto_badge.setTextFormat(Qt.PlainText)
         self.proto_badge.setFont(QFont("DejaVu Sans Mono", 9, QFont.Bold))
 
         self.btn_snmp_inspect = QPushButton("📊 SNMP ile İncele")
         self.btn_snmp_inspect.setFixedHeight(28)
         self.btn_snmp_inspect.setCursor(Qt.PointingHandCursor)
-        self.btn_snmp_inspect.setToolTip("SNMP Comm String ile Switch Port Durumlarını ve Sıcaklığı İncele")
+        self.btn_snmp_inspect.setToolTip("SNMP topluluk değeri ile Switch port durumlarını ve sıcaklığı incele")
         self.btn_snmp_inspect.clicked.connect(self._open_snmp_dialog)
 
         self.btn_read_lldp = QPushButton("🔍 CDP / LLDP Dinle")
@@ -212,24 +215,43 @@ class DiscoveryView(QWidget):
 
         self.lbl_k_name = QLabel("Cihaz Adı (Switch):")
         self.val_sw_name = QLabel("Bekleniyor...")
+        self.val_sw_name.setTextFormat(Qt.PlainText)
 
         self.lbl_k_model = QLabel("Marka / Model:")
         self.val_sw_model = QLabel("--")
+        self.val_sw_model.setTextFormat(Qt.PlainText)
 
         self.lbl_k_ios = QLabel("Yazılım / IOS Sürümü:")
         self.val_sw_ios = QLabel("--")
+        self.val_sw_ios.setTextFormat(Qt.PlainText)
 
         self.lbl_k_mgmt = QLabel("Yönetim IP Adresi:")
         self.val_sw_mgmt = QLabel("--")
+        self.val_sw_mgmt.setTextFormat(Qt.PlainText)
 
         self.lbl_k_port = QLabel("Bağlı Port (Port ID):")
         self.val_sw_port = QLabel("--")
+        self.val_sw_port.setTextFormat(Qt.PlainText)
 
         self.lbl_k_vlan = QLabel("VLAN (Native / Tag):")
         self.val_sw_vlan = QLabel("--")
+        self.val_sw_vlan.setTextFormat(Qt.PlainText)
 
         self.lbl_k_mac = QLabel("Switch MAC / Üretici:")
         self.val_sw_mac = QLabel("--")
+        self.val_sw_mac.setTextFormat(Qt.PlainText)
+
+        from PySide6.QtWidgets import QSizePolicy
+        for dyn_lbl in (
+            self.val_sw_name,
+            self.val_sw_model,
+            self.val_sw_ios,
+            self.val_sw_mgmt,
+            self.val_sw_port,
+            self.val_sw_vlan,
+            self.val_sw_mac,
+        ):
+            dyn_lbl.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
 
         self._key_labels = [
             self.lbl_k_name, self.lbl_k_model, self.lbl_k_ios, self.lbl_k_mgmt,
@@ -266,7 +288,9 @@ class DiscoveryView(QWidget):
         self.lbl_sw_Diagnostic = QLabel(
             "💡 Bilgi: Arka plan dinleyicisi Cisco CDP (60 sn), IEEE LLDP, 802.1X NAC, PVST+ ve L2 Ağ Geçidi bilgilerini yakalar."
         )
+        self.lbl_sw_Diagnostic.setTextFormat(Qt.PlainText)
         self.lbl_sw_Diagnostic.setWordWrap(True)
+        self.lbl_sw_Diagnostic.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         sw_layout.addStretch()
         sw_layout.addWidget(self.lbl_sw_Diagnostic)
 
@@ -391,7 +415,7 @@ class DiscoveryView(QWidget):
             self._populate_switch_panel(self._last_switch_data)
         else:
             self.proto_badge.setStyleSheet(f"""
-                background-color: rgba(99, 102, 241, 0.15);
+                background-color: {'#1e1b4b' if is_dark else '#e0e7ff'};
                 color: {colors['accent_indigo']};
                 border: 1px solid {colors['accent_indigo']};
                 border-radius: 4px;
@@ -504,10 +528,12 @@ class DiscoveryView(QWidget):
         colors = ThemeManager.get_colors()
 
         if d.get("system_name") or d.get("port_id"):
-            proto = d.get("protocol", "CDP/LLDP")
+            proto = str(d.get("protocol", "CDP/LLDP"))
+            proto_short = proto[:10]
             is_unauth = d.get("is_unauthorized_switch", False)
             nac_active = d.get("nac_active", False)
             vendor_str = str(d.get("vendor") or "")
+            vendor_short = vendor_str[:18]
 
             self.val_sw_name.setText(str(d.get("system_name") or "Tespit Edildi"))
 
@@ -539,12 +565,12 @@ class DiscoveryView(QWidget):
             self.val_sw_vlan.setText(vlan_str)
 
             mac_str = str(d.get("chassis_id") or "--")
-            self.val_sw_mac.setText(f"{mac_str} ({vendor_str})" if vendor_str else mac_str)
+            self.val_sw_mac.setText(f"{mac_str} ({vendor_short})" if vendor_short else mac_str)
 
             if "Wi-Fi AP" in proto:
                 bg = "#083344" if is_dark else "#e0f2fe"
                 fg = colors["accent_cyan"]
-                self.proto_badge.setText(f"📶 KABLOSUZ AP ({vendor_str})")
+                self.proto_badge.setText(f"📶 AP ({vendor_short})"[:22])
                 self.proto_badge.setStyleSheet(f"""
                     background-color: {bg};
                     color: {fg};
@@ -553,14 +579,14 @@ class DiscoveryView(QWidget):
                     padding: 2px 8px;
                 """)
                 self.lbl_sw_Diagnostic.setText(
-                    f"📶 Kablosuz Erişim Noktası (AP - {vendor_str}) üzerinden bağlantı aktif. Tüm L1-L7, Hız ve İleri Keşif testleri wlan0 üzerinden çalıştırılabilir."
+                    f"📶 Kablosuz Erişim Noktası ({vendor_short}) üzerinden bağlantı aktif. Tüm testler wlan0 üzerinden çalıştırılabilir."
                 )
                 self.lbl_sw_Diagnostic.setStyleSheet(f"color: {fg}; font-size: 10px; font-weight: bold;")
             elif "L2-ARP" in proto:
                 bg = "#451a03" if is_dark else "#fef3c7"
                 fg = colors["status_warning"] if is_unauth else colors["accent_cyan"]
-                badge_txt = f"✓ SOHO ROUTER / SWITCH ({vendor_str})" if is_unauth else f"✓ {proto} KEŞİF"
-                self.proto_badge.setText(badge_txt)
+                badge_txt = f"✓ SOHO ({vendor_short[:12]})" if is_unauth else f"✓ {proto_short} KEŞİF"
+                self.proto_badge.setText(badge_txt[:22])
                 self.proto_badge.setStyleSheet(f"""
                     background-color: {bg};
                     color: {fg};
@@ -570,17 +596,17 @@ class DiscoveryView(QWidget):
                 """)
                 if is_unauth:
                     self.lbl_sw_Diagnostic.setText(
-                        f"ℹ Bağlı cihaz ({vendor_str}) CDP/LLDP yayınlamayan bir yönlendirici/switch. Cihaz bilgileri L2 ARP, MAC OUI ve HTTP/DNS analizi ile keşfedildi. (Kampüs ağında yetkisiz cihaz uyarısı verir.)"
+                        f"ℹ Bağlı cihaz ({vendor_short}) CDP/LLDP yayınlamayan yönlendirici/switch. L2 ARP, OUI ve HTTP/DNS ile keşfedildi."
                     )
                 else:
                     self.lbl_sw_Diagnostic.setText(
-                        f"✓ Ağ geçidi / anahtarlama cihazı ({vendor_str}) L2 ARP ve HTTP/DNS analizi ile keşfedildi (CDP/LLDP kapalı)."
+                        f"✓ Ağ geçidi / anahtarlama cihazı ({vendor_short}) L2 ARP ve HTTP/DNS analizi ile keşfedildi."
                     )
                 self.lbl_sw_Diagnostic.setStyleSheet(f"color: {fg}; font-size: 10px; font-weight: bold;")
             elif is_unauth:
                 bg = "#450a0a" if is_dark else "#fee2e2"
                 fg = colors["status_error"]
-                self.proto_badge.setText(f"⚠ YETKİSİZ SWITCH ({proto})")
+                self.proto_badge.setText(f"⚠ YETKİSİZ ({proto_short[:10]})")
                 self.proto_badge.setStyleSheet(f"""
                     background-color: {bg};
                     color: {fg};
@@ -589,13 +615,13 @@ class DiscoveryView(QWidget):
                     padding: 2px 8px;
                 """)
                 self.lbl_sw_Diagnostic.setText(
-                    f"🚨 GÜVENLİK UYARISI: Hatta tüketici tipi / yetkisiz anahtarlama cihazı ({vendor_str}) tespit edildi!"
+                    f"🚨 GÜVENLİK UYARISI: Hatta tüketici tipi / yetkisiz anahtarlama cihazı ({vendor_short}) tespit edildi!"
                 )
                 self.lbl_sw_Diagnostic.setStyleSheet(f"color: {fg}; font-size: 10px; font-weight: bold;")
             elif nac_active and "CDP" not in proto and "LLDP" not in proto:
                 bg = "#451a03" if is_dark else "#fef3c7"
                 fg = colors["status_warning"]
-                self.proto_badge.setText(f"🔒 {proto}")
+                self.proto_badge.setText(f"🔒 {proto_short}")
                 self.proto_badge.setStyleSheet(f"""
                     background-color: {bg};
                     color: {fg};
@@ -604,13 +630,13 @@ class DiscoveryView(QWidget):
                     padding: 2px 8px;
                 """)
                 self.lbl_sw_Diagnostic.setText(
-                    "🔒 Portta 802.1X NAC / Port-Security aktif. Switch MAC/VLAN yakalandı; arka plan dinleyicisi 60 sn'lik Cisco CDP paketini bekliyor (geldiğinde otomatik güncellenir)."
+                    "🔒 Portta 802.1X NAC aktif. Switch MAC/VLAN yakalandı; arka plan dinleyicisi 60 sn'lik CDP paketini bekliyor."
                 )
                 self.lbl_sw_Diagnostic.setStyleSheet(f"color: {fg}; font-size: 10px; font-weight: bold;")
             else:
                 bg = "#022c22" if is_dark else "#dcfce7"
                 fg = colors["status_success"]
-                self.proto_badge.setText(f"✓ {proto} AKTİF")
+                self.proto_badge.setText(f"✓ {proto_short} AKTİF")
                 self.proto_badge.setStyleSheet(f"""
                     background-color: {bg};
                     color: {fg};
@@ -620,7 +646,7 @@ class DiscoveryView(QWidget):
                 """)
                 nac_note = " (802.1X NAC Aktif)" if nac_active else ""
                 self.lbl_sw_Diagnostic.setText(
-                    f"✓ Kurumsal anahtarlama cihazı ({proto}{nac_note}) doğrulandı. Yetkisiz ara switch/hub bulgusuna rastlanmadı."
+                    f"✓ Kurumsal anahtarlama cihazı ({proto_short}{nac_note}) doğrulandı. Yetkisiz ara cihaza rastlanmadı."
                 )
                 self.lbl_sw_Diagnostic.setStyleSheet(f"color: {fg}; font-size: 10px; font-weight: bold;")
         else:
@@ -651,7 +677,7 @@ class DiscoveryView(QWidget):
         self.lbl_arp_value.setText("Ölçülüyor...")
 
         real_ip = NetworkDetector.get_ip_address_cidr()
-        prefix = "192.168.1."
+        prefix = "192.0.2."
         if real_ip and "." in real_ip:
             base_ip = real_ip.split("/")[0]
             parts = base_ip.split(".")

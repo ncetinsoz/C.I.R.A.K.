@@ -53,15 +53,16 @@ class WiFiView(QWidget):
         self.back_btn.setCursor(Qt.PointingHandCursor)
         self.back_btn.clicked.connect(self.back_requested.emit)
 
-        self.title_lbl = QLabel("Kablosuz Ağ (Wi-Fi 2.4 / 5 GHz Analizörü)")
+        self.title_lbl = QLabel("Kablosuz Ağ (2.4 / 5 GHz)")
         title_font = QFont("DejaVu Sans", 11, QFont.Bold)
         self.title_lbl.setFont(title_font)
 
         self.ap_count_badge = QLabel("Taranıyor...")
-        badge_font = QFont("DejaVu Sans Mono", 9, QFont.Bold)
+        self.ap_count_badge.setTextFormat(Qt.PlainText)
+        badge_font = QFont("DejaVu Sans Mono", 8, QFont.Bold)
         self.ap_count_badge.setFont(badge_font)
 
-        self.connect_btn = QPushButton("🔗 Ağa Bağlan")
+        self.connect_btn = QPushButton("🔗 Bağlan")
         self.connect_btn.setFixedHeight(30)
         self.connect_btn.setCursor(Qt.PointingHandCursor)
         self.connect_btn.setToolTip("Seçili ağa veya eduroam (802.1X) ağına bağlan")
@@ -81,11 +82,12 @@ class WiFiView(QWidget):
         header.addWidget(self.rescan_btn)
 
         # 2. Filter & Spectrum Summary Bar
+        from PySide6.QtWidgets import QSizePolicy
         self.summary_frame = QFrame()
         self.summary_frame.setFixedHeight(36)
         s_layout = QHBoxLayout(self.summary_frame)
         s_layout.setContentsMargins(8, 0, 8, 0)
-        s_layout.setSpacing(10)
+        s_layout.setSpacing(8)
 
         self.btn_filter_all = QPushButton("Tümü")
         self.btn_filter_all.setFixedHeight(24)
@@ -106,15 +108,19 @@ class WiFiView(QWidget):
         self.divider = QLabel("|")
         s_layout.addWidget(self.divider)
 
-        self.lbl_channel_rec = QLabel("Önerilen 2.4G Kanalı: Kanal 1 (En az çakışma)")
-        f_font = QFont("DejaVu Sans Mono", 9)
+        self.lbl_channel_rec = QLabel("Önerilen 2.4G: Kanal 1")
+        self.lbl_channel_rec.setTextFormat(Qt.PlainText)
+        self.lbl_channel_rec.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        f_font = QFont("DejaVu Sans Mono", 8)
         self.lbl_channel_rec.setFont(f_font)
-        s_layout.addWidget(self.lbl_channel_rec)
-        s_layout.addStretch()
+        s_layout.addWidget(self.lbl_channel_rec, 2)
 
         self.lbl_connected = QLabel("Bağlı Ağ: Yok")
+        self.lbl_connected.setTextFormat(Qt.PlainText)
+        self.lbl_connected.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.lbl_connected.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.lbl_connected.setFont(f_font)
-        s_layout.addWidget(self.lbl_connected)
+        s_layout.addWidget(self.lbl_connected, 2)
 
         # 3. Wi-Fi APs Table
         self.table = QTableWidget()
@@ -229,7 +235,7 @@ class WiFiView(QWidget):
         """Execute non-blocking Wi-Fi scan on background thread."""
         self.rescan_btn.setEnabled(False)
         self.rescan_btn.setText("Taranıyor...")
-        self.ap_count_badge.setText("Havadaki paketler taranıyor...")
+        self.ap_count_badge.setText("Spektrum taranıyor...")
 
         self._active_worker = BaseWorker(self.scanner.scan)
         self._active_worker.signals.result.connect(self._on_scan_finished, Qt.QueuedConnection)
@@ -240,7 +246,7 @@ class WiFiView(QWidget):
         self.last_report = report
         self.rescan_btn.setEnabled(True)
         self.rescan_btn.setText("🔄 Yeniden Tara")
-        self.ap_count_badge.setText(f"{report.total_aps} Erişim Noktası ({report.count_24ghz} @2.4G | {report.count_5ghz} @5G)")
+        self.ap_count_badge.setText(f"{report.total_aps} AP ({report.count_24ghz}×2.4G | {report.count_5ghz}×5G)")
 
         if report.total_aps > 0:
             self.lbl_channel_rec.setText(f"Önerilen 2.4G Kanalı: Kanal {report.best_24ghz_channel} (En az çakışma)")

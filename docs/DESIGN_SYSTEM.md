@@ -43,3 +43,14 @@ Hem Ç.I.R.A.K. el terminalinde hem K.A.L.F.A. web panelinde **1:1 aynı anlamsa
 - **Teknik / Sayısal Değerler (IP, MAC, VLAN, Gecikme, Saat):** `"DejaVu Sans Mono", "Liberation Mono", monospace`.
 - **Qt QSS Kalıtım Kuralı:** Etiketlerde kutu artefaktlarını önlemek için `QLabel` her zaman `background-color: transparent; border: none;` temel kuralını korur; durum rozetleri (`BadgePass`, `BadgeWarning`, `BadgeFail`, `BadgePending`) sınıf seçicileriyle ayrıştırılır.
 - **Ç.I.R.A.K. ↔ K.A.L.F.A. Görsel Paritesi:** K.A.L.F.A. web arayüzü geliştirilirken yukarıdaki renk jetonları CSS değişkenleri (`--bg-main`, `--card-bg`, `--status-error` vb.) olarak birebir eşlenecek ve durum rozetlerinde aynı Türkçe akademik terimler kullanılacaktır.
+
+---
+
+## 4. Arayüz Güvenliği, OPSEC ve Dürüst Ölçüm Kuralları (Dalga 1)
+
+- **HTML / Zengin Metin Enjeksiyon Koruması (`Qt.PlainText`):** Ağdan okunan tüm dış verileri (LLDP/CDP cihaz ve port adları, Wi-Fi SSID, DHCP, ARP ve SNMP `sysName`/`sysDescr` metinleri) gösteren `QLabel` bileşenlerinde `setTextFormat(Qt.PlainText)` zorunludur.
+- **Parola ve SNMP Topluluk Maskeleme:** Wi-Fi parola ve SNMP topluluk (`community`) giriş alanları ile sanal klavye (`TouchKeypadDialog`) `password`/`snmp` modlarında varsayılan `QLineEdit.Password` modunda açılır ve yanında dokunmatik `Göster`/`Gizle` anahtarı sunar. Durum satırlarına açık topluluk değeri yazdırılmaz.
+- **OPSEC ve Standart Değerler:** Arayüzde kuruma özgü IP, alan adı, e-posta kalıbı veya SNMP ön ayarı bulundurulmaz (`kullanici@kurum.edu.tr`, `Kurumsal Hesap Parolası`, RFC 5737 `192.0.2.1`, yalnızca standart `"public"`).
+- **Güvenli Rapor Kaydı:** `AutoTestView` raporları `/tmp` yerine `~/.local/share/cirak/reports/` (`0700`) altında zaman damgalı ve `0600` (`O_CREAT | O_EXCL | O_NOFOLLOW`) izinli JSON dosyası olarak kaydedilir.
+- **Dürüst Ölçüm Gösterimi:** Aktif `DHCPOFFER` alınamayan (`dhcp_responded=False` / `is_rogue=None`) taramalarda `"✓ AĞ TEMİZ"` yerine `"YANIT YOK / ÖLÇÜLEMEDİ"` gösterilir; çoklu tekliflerde tüm yetkisiz sunucular listelenir. İç ağ hız testinde `0.0 Mbps` sonucu hata yerine bilgi rozeti (`ℹ iPerf3 Hedefi Yok / Ölçülemedi`) ve gerçek RTT/erişilebilirlik verisiyle sunulur.
+
