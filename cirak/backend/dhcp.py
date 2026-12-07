@@ -159,15 +159,34 @@ class DHCPTest(BaseTest):
         )
 
     def discover_dhcp_servers(self) -> List[DHCPInfo]:
-        """Broadcast DHCPDISCOVER and collect all DHCPOFFER packets with true L2/ARP server MACs."""
+        """Broadcast DHCPDISCOVER and collect all DHCPOFFER packets (UDP 68 + AF_PACKET L2 fallback)."""
         offers: List[DHCPInfo] = []
         seen_servers = set()
         sock = None
         l2_sock = None
         l2_mac_by_ip: Dict[str, str] = {}
 
+        def _record_offer(raw_payload: bytes, sender_ip: str, l2_mac: Optional[str], rtt_ms: float):
+            if len(raw_payload) < 8 or struct.unpack("!I", raw_payload[4:8])[0] != xid:
+                return
+            parsed = self._parse_dhcp_offer(raw_payload, rtt_ms, l2_src_mac=l2_mac)
+            if not parsed:
+                return
+            if parsed.server_mac == "Bilinmiyor" and parsed.server_id:
+                arp_mac = NetworkDetector.get_gateway_mac(parsed.server_id)
+                if self._is_valid_unicast_mac(arp_mac):
+                    parsed.server_mac = arp_mac.lower()
+
+            if self.approved_servers and parsed.server_id not in self.approved_servers:
+                parsed.is_rogue = True
+
+            dedup_key = (parsed.server_id, parsed.offered_ip)
+            if dedup_key not in seen_servers:
+                seen_servers.add(dedup_key)
+                offers.append(parsed)
+
         try:
-            # Optional L2 raw socket to capture Ethernet source MAC of DHCPOFFER frames directly off the wire
+            # Optional L2 raw socket to capture Ethernet source MAC and unicast DHCPOFFERs off the wire
             try:
                 l2_sock = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(0x0800))
                 l2_sock.bind((self.interface, 0))
@@ -199,34 +218,24 @@ class DHCPTest(BaseTest):
                 if self.is_cancelled:
                     break
                 rem = max(0.05, deadline - time.time())
-                sock.settimeout(rem)
+                sock.settimeout(min(0.25, rem) if l2_sock else rem)
                 try:
                     data, addr = sock.recvfrom(2048)
                 except socket.timeout:
-                    break
+                    data, addr = None, None
 
                 rtt = (time.time() - t_send) * 1000.0
-                self._drain_l2_dhcp_macs(l2_sock, l2_mac_by_ip)
+                l2_frames = self._drain_l2_dhcp_frames(l2_sock, l2_mac_by_ip)
 
-                if len(data) >= 8 and struct.unpack("!I", data[4:8])[0] != xid:
-                    continue
+                if data is not None:
+                    sender_ip = addr[0] if isinstance(addr, tuple) and addr else ""
+                    _record_offer(data, sender_ip, l2_mac_by_ip.get(sender_ip), rtt)
 
-                sender_ip = addr[0] if isinstance(addr, tuple) and addr else ""
-                l2_mac = l2_mac_by_ip.get(sender_ip)
-                parsed = self._parse_dhcp_offer(data, rtt, l2_src_mac=l2_mac)
-                if parsed:
-                    if parsed.server_mac == "Bilinmiyor" and parsed.server_id:
-                        arp_mac = NetworkDetector.get_gateway_mac(parsed.server_id)
-                        if self._is_valid_unicast_mac(arp_mac):
-                            parsed.server_mac = arp_mac.lower()
+                for src_ip, src_mac, udp_payload in l2_frames:
+                    _record_offer(udp_payload, src_ip, src_mac, rtt)
 
-                    if self.approved_servers and parsed.server_id not in self.approved_servers:
-                        parsed.is_rogue = True
-
-                    dedup_key = (parsed.server_id, parsed.offered_ip)
-                    if dedup_key not in seen_servers:
-                        seen_servers.add(dedup_key)
-                        offers.append(parsed)
+                if data is None and not l2_sock:
+                    break
         except Exception:
             pass
         finally:
@@ -240,10 +249,15 @@ class DHCPTest(BaseTest):
         return offers
 
     @classmethod
-    def _drain_l2_dhcp_macs(cls, l2_sock: Optional[socket.socket], out_map: Dict[str, str]):
-        """Extract Ethernet source MAC -> IPv4 source address for incoming UDP 67->68 frames."""
+    def _drain_l2_dhcp_frames(
+        cls,
+        l2_sock: Optional[socket.socket],
+        out_map: Dict[str, str],
+    ) -> List[tuple]:
+        """Extract (src_ip, src_mac, udp_payload) for incoming UDP 67->68 frames from AF_PACKET."""
+        captured: List[tuple] = []
         if not l2_sock:
-            return
+            return captured
         local_macs = NetworkDetector.get_local_mac_addresses()
         for _ in range(32):
             try:
@@ -271,9 +285,20 @@ class DHCPTest(BaseTest):
             if proto != 17 or len(frame) < ip_off + ihl + 8:
                 continue
             src_ip = socket.inet_ntoa(frame[ip_off + 12: ip_off + 16])
-            src_port, dst_port = struct.unpack("!HH", frame[ip_off + ihl: ip_off + ihl + 4])
+            src_port, dst_port, udp_len = struct.unpack("!HHH", frame[ip_off + ihl: ip_off + ihl + 6])
             if src_port == 67 and dst_port == 68:
                 out_map[src_ip] = src_mac
+                payload_start = ip_off + ihl + 8
+                payload_end = ip_off + ihl + max(8, udp_len)
+                udp_payload = frame[payload_start:payload_end]
+                if len(udp_payload) >= 240:
+                    captured.append((src_ip, src_mac, udp_payload))
+        return captured
+
+    @classmethod
+    def _drain_l2_dhcp_macs(cls, l2_sock: Optional[socket.socket], out_map: Dict[str, str]):
+        """Backward-compatible helper populating {src_ip: src_mac} from AF_PACKET."""
+        cls._drain_l2_dhcp_frames(l2_sock, out_map)
 
     @staticmethod
     def _is_valid_unicast_mac(mac: Optional[str]) -> bool:
@@ -323,6 +348,14 @@ class DHCPTest(BaseTest):
 
         return "Bilinmiyor"
 
+    def _get_interface_mac_bytes(self) -> bytes:
+        """Return active interface's 6-byte hardware MAC, or locally-administered unicast fallback."""
+        mac_str = NetworkDetector.get_mac_address(self.interface)
+        if self._is_valid_unicast_mac(mac_str):
+            return bytes(int(part, 16) for part in mac_str.strip().split(":"))
+        first_byte = (random.randint(0x00, 0xFF) & 0xFE) | 0x02
+        return bytes([first_byte] + [random.randint(0x00, 0xFF) for _ in range(5)])
+
     def _build_dhcp_discover(self, xid: int) -> bytes:
         op = 1
         htype = 1
@@ -334,17 +367,17 @@ class DHCPTest(BaseTest):
         yiaddr = b"\x00" * 4
         siaddr = b"\x00" * 4
         giaddr = b"\x00" * 4
-        # Locally-administered unicast client MAC (x2:xx:xx:xx:xx:xx) for DHCPDISCOVER chaddr
-        first_byte = (random.randint(0x00, 0xFF) & 0xFE) | 0x02
-        chaddr = bytes([first_byte] + [random.randint(0x00, 0xFF) for _ in range(5)]) + (b"\x00" * 10)
+        mac_bytes = self._get_interface_mac_bytes()
+        chaddr = mac_bytes + (b"\x00" * 10)
         sname = b"\x00" * 64
         file_ = b"\x00" * 128
         cookie = b"\x63\x82\x53\x63"
 
         options = (
-            b"\x35\x01\x01"
-            b"\x37\x04\x01\x03\x06\x0f"
-            b"\xff"
+            b"\x35\x01\x01"                  # Option 53: DHCPDISCOVER
+            b"\x3d\x07\x01" + mac_bytes +    # Option 61: Client-Identifier (Ethernet + real MAC)
+            b"\x37\x04\x01\x03\x06\x0f"      # Option 55: Parameter Request List
+            b"\xff"                          # End Option
         )
 
         header = struct.pack(

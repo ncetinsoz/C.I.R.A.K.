@@ -1,22 +1,25 @@
 """
 Switch Port LED Flasher / Blinker tool with adjustable cadence.
 Prevents Cisco IOS 'errdisable detect cause link-flap' port shutdowns
-by supporting adjustable blink intervals (1s to 5s) and non-disruptive PHY LED identification.
+by avoiding link renegotiation and using non-disruptive PHY LED identification
+plus RPi 4 (bcmgenet) compatible rhythmic ACT LED activity pulses.
 """
 
+import socket
 import subprocess
 import threading
 import time
 from typing import Optional, Callable
+from cirak.backend.network_detector import NetworkDetector
 
 
 class PortBlinker:
-    """Controls physical switch port link light blinking with configurable safe cadence."""
+    """Controls physical switch port LED blinking with configurable safe cadence (zero link-flap)."""
 
     def __init__(self, interface: str = "eth0", simulate: bool = False):
         self.interface = interface
         self.simulate = simulate
-        self.interval_sec: float = 3.0  # Safe default (3.0s cadence prevents Cisco link-flap errdisable)
+        self.interval_sec: float = 3.0  # Safe default cadence (no link-flap)
         self._is_blinking = False
         self._thread: Optional[threading.Thread] = None
         self._tick_callback: Optional[Callable[[bool], None]] = None
@@ -50,7 +53,7 @@ class PortBlinker:
         return True
 
     def stop_blink(self):
-        """Stop blinking immediately and ensure interface link is UP."""
+        """Stop blinking immediately."""
         self._is_blinking = False
         if self._thread and self._thread.is_alive():
             self._thread.join(timeout=1.5)
@@ -59,12 +62,44 @@ class PortBlinker:
     def is_blinking(self) -> bool:
         return self._is_blinking
 
+    def _emit_activity_pulse(self, target_ip: str, window_sec: float):
+        """
+        Emit a harmless, low-rate packet burst during the ON window so switch ACT LEDs
+        flash visibly on platforms whose NIC driver (e.g., RPi 4 bcmgenet) does not implement ethtool -p.
+        """
+        sock = None
+        try:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+            try:
+                sock.setsockopt(socket.SOL_SOCKET, 25, self.interface.encode())
+            except Exception:
+                pass
+            payload = b"CIRAK-LED-PULSE" * 4  # 60 bytes
+            end_t = time.time() + min(window_sec, 0.8)
+            sent = 0
+            while self._is_blinking and time.time() < end_t and sent < 10:
+                sock.sendto(payload, (target_ip, 9))
+                sent += 1
+                time.sleep(0.035)
+        except Exception:
+            pass
+        finally:
+            if sock:
+                try:
+                    sock.close()
+                except Exception:
+                    pass
+
     def _blink_worker(self, duration_sec: int):
-        """Worker thread executing non-disruptive PHY LED identification via ethtool -p only."""
+        """Worker thread executing non-disruptive PHY LED + ACT LED rhythmic pulses."""
         safe_duration = max(1, int(duration_sec))
         start = time.time()
 
-        # Non-disruptive hardware PHY LED identify via ethtool -p only
+        gw_info = None if self.simulate else NetworkDetector.get_default_gateway()
+        pulse_target = (gw_info or {}).get("gateway") or "255.255.255.255"
+
+        # Non-disruptive hardware PHY LED identify via ethtool -p (on NICs that support it)
         proc = None
         if not self.simulate:
             try:
@@ -86,12 +121,15 @@ class PortBlinker:
                 except Exception:
                     pass
 
-            # Sleep in small increments so stop_blink() responds instantly
             step_sleep = max(0.25, self.interval_sec / 2.0)
-            slept = 0.0
-            while self._is_blinking and slept < step_sleep:
+            phase_start = time.time()
+
+            # ON window: emit harmless low-rate ACT LED pulse; OFF window: complete silence
+            if not self.simulate and led_state:
+                self._emit_activity_pulse(pulse_target, step_sleep * 0.65)
+
+            while self._is_blinking and (time.time() - phase_start) < step_sleep:
                 time.sleep(0.1)
-                slept += 0.1
 
         if proc and proc.poll() is None:
             try:

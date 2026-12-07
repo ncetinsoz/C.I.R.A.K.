@@ -253,11 +253,19 @@ class SettingsManager:
         if s.custom_mac_enabled and not self.validate_mac(s.custom_mac):
             return False, f"Geçersiz Unicast MAC adresi: {s.custom_mac}"
 
-        s.profile_name = (
+        auto_profile = (
             f"VLAN{s.vlan_id}-{'Statik' if s.ip_mode == 'static' else 'DHCP'}"
             if s.vlan_enabled
-            else ("Kampus-Statik-IP" if s.ip_mode == "static" else "Kampus-Dinamik-DHCP")
+            else ("Kampus-Statik-IP" if s.ip_mode == "static" else config.DEFAULT_PROFILE)
         )
+        cur_prof = (s.profile_name or "").strip()
+        is_auto_prof = (
+            not cur_prof
+            or cur_prof in (config.DEFAULT_PROFILE, "Kampus-Statik-IP", "Kampus-Dinamik-DHCP")
+            or bool(re.match(r"^VLAN\d+-(Statik|DHCP)$", cur_prof))
+        )
+        if is_auto_prof:
+            s.profile_name = auto_profile
         self.save()
 
         if self.simulate:
