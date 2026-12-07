@@ -1,24 +1,18 @@
 # Uzman Not Defteri: `thesis-doc` (Anlık Fotoğraf)
 
-**Sahiplik Sınırı:** `README.md`, `docs/GLOSSARY.md`, `docs/academic/*` *(ve eski referans belgelerin arındırılması)*  
-**Bağlı Kontratlar:** `docs/GLOSSARY.md`, `docs/SECURITY_POLICY.md`
+- **Son Güncelleme:** 2026-12-06 (Dalga 1 Tamamlandı)
+- **Rol:** Akademik Dokümantasyon, Terimler Sözlüğü ve YBS Yüksek Lisans Tez Yazımı Uzmanı
+- **Sahiplik Sınırı:** `README.md`, `docs/GLOSSARY.md`, `docs/academic/*` *(+ eski prototip belgelerinin OPSEC arındırması)*
+- **Bağlı Kontratlar:** `docs/GLOSSARY.md`, `docs/SECURITY_POLICY.md`, `docs/API_CONTRACT.md`
 
-## 1. Mevcut Dokümantasyon Durumu (`v0.4.0`)
+## 1. Mevcut Dokümantasyon Durumu (`v0.4.x`)
 
-- **Mevcut Belgeler:**
-  - `README.md` (82 satır): Türkçe ve İngilizce çift dilli proje özeti; YBS Yüksek Lisans Tezi bağlamını, **K.A.L.F.A.** (merkez karar destek) ile **Ç.I.R.A.K.** (saha el terminali) bütünleşik mimarisini, yetkisiz DHCP/port tespit senaryosunu ve donanım/yazılım yığınını akademik bir çerçevede açıklıyor.
-  - `docs/cirak_gui_tasarim_rehberi.md` (90 satır) & `docs/cirak_ui_prototype.html`: İlk arayüz prototip belgeleri (içlerinde kabin/anahtar adlandırma ve örnek alt ağ IP'leri bulunduğu için OPSEC açısından gözden geçirilmeli veya arşivlenmelidir).
-- **Eksik Akademik Yapıtaşları:**
-  - Önceki çalışmalarda oluşturulan **Akademik Terimler Sözlüğü** henüz depoya (`docs/GLOSSARY.md`) aktarılmamıştır.
-  - Tez bölümlerine (Problem Tanımı, Literatür Taraması, Tasarım Bilimi Araştırma Yöntemi / DSRM, K.A.L.F.A.–Ç.I.R.A.K. Mimari Modeli, Deneysel Değerlendirme ve MTTR Metrikleri) altlık oluşturacak `docs/academic/` klasörü henüz kurulmamıştır.
+- **`docs/GLOSSARY.md`:** 6 kategoride (Tez Bileşenleri, YBS/KDS metrikleri [`MTTD/MTTA/MTTR`, *Simon Döngüsü*, *HITL*, *Sıfır-Tahmin*], OSI L1–L2, OSI L3, OSI L4–L7/WLAN, Gömülü/Güvenlik) IEEE/IETF referanslı Akademik Terimler Sözlüğü oluşturuldu.
+- **`README.md`:** TR/EN çift dilli akademik konumlandırma tamamlandı; `v0.4.x` aktif yetenekleri (*AutoTest, pasif `lldpd -r` + self-echo filtresi, kesintisiz `ethtool -p` Port Blink, Yetkisiz DHCP, RFC 5227 ARP, SNMPv2c, Wi-Fi/802.1X*) ile sonraki tez fazları (*SNMP CAM/MAC port lokalizasyonu* ve *K.A.L.F.A. KDS entegrasyonu*) net biçimde ayrıldı.
+- **`docs/academic/danisman_sunum_ozeti.md`:** Vahap Hoca görüşmesi için YBS problem tanımı, Simon döngülü `Ç.I.R.A.K. + K.A.L.F.A.` mimarisi, `v0.4.x` modül tablosu, Faz 2–4 yol haritası ve onay başlıklarını içeren 1–2 sayfalık çerçeve metni hazırlandı.
+- **OPSEC Temizliği:** `docs/cirak_ui_prototype.html` ve `docs/cirak_gui_tasarim_rehberi.md` içindeki anahtar modeli, kat/kabin etiketleri, `10.20.x.x`/`192.168.1.1`, `.edu.tr` ve gerçek OUI izleri `RFC 5737 / 2606 / 7042` (`192.0.2.x`, `198.51.100.x`, `campus.example`, `00:00:5e:00:53:xx`) değerleriyle arındırıldı.
 
-## 2. Yazım ve Terminoloji İlkeleri
+## 2. Açık Maddeler ve Sonraki Adımlar (Dalga 2+ Hazırlığı)
 
-1. **Akademik Türkçe Standardı:** Tüm teknik belgeler, sistem raporları ve tez taslakları edilgen/nesnel akademik Türkçe üslubuyla ve `docs/GLOSSARY.md` içindeki onaylı karşılıklarla yazılır (örn. *Ortalama Arıza Çözüm Süresi [MTTR]*, *Yetkisiz DHCP Sunucusu*, *Karar Destek Sistemi [KDS]*, *Katman 2 Komşuluk Keşfi*).
-2. **Anonimleştirilmiş Vaka Anlatımı (OPSEC Uyumu):** Tez ve GitHub dokümanlarında gerçek kampüs topolojisi, IP blokları veya ağ cihazı envanteri paylaşılmaz; tüm şekil, tablo ve senaryolarda anonimleştirilmiş kampüs modeli (`Merkez Omurga -> Bina Dağıtım -> Kenar Erişim Anahtarı`) ve RFC 5737/2606 örnek adresleri kullanılır.
-
-## 3. Sıradaki Öncelikler (Dalga 1)
-
-1. Kullanıcının önceki sohbetinde hazırlanan terimler sözlüğünü teslim alıp standart `docs/GLOSSARY.md` olarak yayınlamak.
-2. Danışman sunumu / tez önerisi için `docs/academic/mimari_ozet.md` (Ç.I.R.A.K. mevcut yetenekleri + K.A.L.F.A. yarı otonom KDS entegrasyon çerçevesi) taslağını oluşturmak.
-3. `README.md` ve `docs/` altındaki mevcut metinleri `sec-audit` OPSEC ilkeleri ve `v0.4.0` güncel yetenekleriyle (SNMPv2c analizi, RFC 5227 ARP çakışma tespiti, 802.1X bağlantı doğrulama) uyumlu tutmak.
+- Danışman görüşmesi çıktısına göre deneysel değerlendirme bölümüne MTTD/MTTA/MTTR metriklerinin yanında uzman kullanılabilirlik ölçeği (*SUS* / *TAM*) eklenip eklenmeyeceği netleştirilecek.
+- Faz 2 (CAM/MAC fiziksel port lokalizasyonu) ve Faz 3 (`kalfa/*` geliştirme fazları) ilerledikçe `docs/academic/` altında Yöntem ve Mimari Tasarım bölümleri detaylandırılacak.

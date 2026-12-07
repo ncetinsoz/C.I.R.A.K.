@@ -233,11 +233,11 @@
         <footer id="bottom-bar" class="h-10 bg-slate-950/80 border border-slate-800 rounded-lg px-3 flex items-center justify-between text-xs transition-colors mt-2">
           <div class="flex items-center gap-2">
             <span id="bot-label" class="text-slate-500 font-mono-tech">Son Keşif:</span>
-            <span id="bot-val1" class="font-mono-tech text-cyan-300 font-medium">SW-KAT2-KENAR03 &bull; Port: Gi1/0/18 (VLAN 102)</span>
+            <span id="bot-val1" class="font-mono-tech text-cyan-300 font-medium">SW-ACCESS-01 &bull; Port: Port-1/0/18 (VLAN 102)</span>
           </div>
           <div class="flex items-center gap-2">
             <span id="bot-label-ip" class="text-slate-500 font-mono-tech">IP:</span>
-            <span id="bot-val2" class="font-mono-tech text-emerald-400 font-bold">10.20.102.45/24</span>
+            <span id="bot-val2" class="font-mono-tech text-emerald-400 font-bold">192.0.2.45/24</span>
           </div>
         </footer>
       </div>
@@ -283,8 +283,8 @@
               <span class="text-emerald-400 text-xs font-bold">✓ PASS</span>
             </div>
             <div class="text-[11px] font-mono-tech space-y-0.5 card-desc">
-              <div>Switch: <b class="text-cyan-400">Catalyst-9300</b></div>
-              <div>Port: <b class="card-title">Gi1/0/24</b> | VLAN: <b class="text-amber-400">102</b></div>
+              <div>Switch: <b class="text-cyan-400">Generic L2/L3 Switch</b></div>
+              <div>Port: <b class="card-title">Port-1/0/24</b> | VLAN: <b class="text-amber-400">102</b></div>
             </div>
           </div>
           <div class="card-box border border-emerald-500/40 rounded-lg p-2.5">
@@ -293,8 +293,8 @@
               <span class="text-emerald-400 text-xs font-bold">✓ 124 ms</span>
             </div>
             <div class="text-[11px] font-mono-tech space-y-0.5 card-desc">
-              <div>IP: <b class="text-emerald-400">10.20.102.88</b></div>
-              <div>Sunucu: <span class="card-title">10.20.0.1</span></div>
+              <div>IP: <b class="text-emerald-400">192.0.2.88</b></div>
+              <div>Sunucu: <span class="card-title">192.0.2.1</span></div>
             </div>
           </div>
           <div class="card-box border border-emerald-500/40 rounded-lg p-2.5">
@@ -303,8 +303,8 @@
               <span class="text-emerald-400 text-xs font-bold">✓ 0.8 ms</span>
             </div>
             <div class="text-[11px] font-mono-tech space-y-0.5 card-desc">
-              <div>Gateway: <b class="card-title">10.20.102.1</b></div>
-              <div>MAC: 00:0c:29:84:a1:fe</div>
+              <div>Gateway: <b class="card-title">192.0.2.1</b></div>
+              <div>MAC: 00:00:5e:00:53:01</div>
             </div>
           </div>
           <div class="card-box border border-emerald-500/40 rounded-lg p-2.5">
@@ -313,13 +313,13 @@
               <span class="text-emerald-400 text-xs font-bold">✓ 4.2 ms</span>
             </div>
             <div class="text-[11px] font-mono-tech space-y-0.5 card-desc">
-              <div>Sorgu: <b class="card-title">kampus.edu.tr</b></div>
-              <div>DNS 1: 10.20.0.10 (Başarılı)</div>
+              <div>Sorgu: <b class="card-title">campus.example</b></div>
+              <div>DNS 1: 192.0.2.53 (Başarılı)</div>
             </div>
           </div>
           <div class="card-box border border-emerald-500/40 rounded-lg p-2.5">
             <div class="flex items-center justify-between mb-1">
-              <span class="text-xs font-bold">6. Dış Ağ (ULAKBIM)</span>
+              <span class="text-xs font-bold">6. Dış Ağ (WAN)</span>
               <span class="text-emerald-400 text-xs font-bold">✓ 11.4 ms</span>
             </div>
             <div class="text-[11px] font-mono-tech space-y-0.5 card-desc">
@@ -434,9 +434,9 @@
                 <span class="text-[10px] font-mono-tech card-desc">Yanıt: 42 ms</span>
               </div>
               <div class="space-y-1 text-xs font-mono-tech card-desc">
-                <div>IP: <b class="card-title">10.20.0.1</b></div>
-                <div>MAC: 00:50:56:bf:21:40 (VMware)</div>
-                <div>Havuz: 10.20.102.0/24</div>
+                <div>IP: <b class="card-title">192.0.2.1</b></div>
+                <div>MAC: 00:00:5e:00:53:10 (Example-OUI)</div>
+                <div>Havuz: 192.0.2.0/24</div>
                 <div>Durum: <b class="text-emerald-400">Beyaz Listede (Onaylı)</b></div>
               </div>
             </div>
@@ -456,15 +456,15 @@
                 <span class="text-[10px] font-mono-tech text-rose-400 font-bold">18 ms</span>
               </div>
               <div class="space-y-0.5 text-xs font-mono-tech card-desc">
-                <div>Sahte IP: <b class="text-rose-500 font-bold">192.168.1.1</b></div>
-                <div>Sahte MAC: <b class="card-title">d8:07:b6:aa:bb:cc</b> (TP-Link)</div>
+                <div>Sahte IP: <b class="text-rose-500 font-bold">198.51.100.254</b></div>
+                <div>Sahte MAC: <b class="card-title">00:00:5e:00:53:fe</b> (Generic-Router)</div>
               </div>
               
               <!-- 3-Step SNMP Switch Trace Result -->
               <div class="mt-2 p-2 bg-slate-950/80 rounded border border-rose-500/40 text-[11px] font-mono-tech text-slate-200">
                 <div class="text-amber-400 font-bold mb-0.5">🔍 SNMP BRIDGE-MIB Nokta Atışı:</div>
-                <div>Switch: <b class="text-cyan-300">SW-KAT2-KENAR03</b></div>
-                <div>Fiziksel Port: <b class="text-rose-400">FastEthernet0/14 (Access)</b></div>
+                <div>Switch: <b class="text-cyan-300">SW-ACCESS-01</b></div>
+                <div>Fiziksel Port: <b class="text-rose-400">Port-1/0/14 (Access)</b></div>
               </div>
             </div>
 
@@ -589,7 +589,7 @@
       const ethIcon = document.getElementById('eth-icon');
       if (ethConnected) {
         ethIcon.className = 'w-5 h-5 text-emerald-500 transition-colors cursor-pointer';
-        document.getElementById('bot-val2').innerText = '10.20.102.45/24';
+        document.getElementById('bot-val2').innerText = '192.0.2.45/24';
         document.getElementById('bot-val2').className = 'font-mono-tech text-emerald-400 font-bold';
       } else {
         ethIcon.className = 'w-5 h-5 text-rose-500 transition-colors cursor-pointer';

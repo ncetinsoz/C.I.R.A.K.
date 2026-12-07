@@ -53,8 +53,8 @@ Metin kalabalığından arındırılmış, salt endüstriyel ikonlarla tasarlanm
    * **Dijital Saat:** `14:32` (Sistem odası test kayıtları için monospace canlı saat).
 
 ### B. Alt Durum Çubuğu (Bottom Quick-Info Bar - 42 px)
-* **Sol Kısım:** `Son Keşif: SW-KAT2-KENAR03 • Port: Gi1/0/18 (VLAN 102)` (Bağlı olunan aktif switch kimliği).
-* **Sağ Kısım:** `IP: 10.20.102.45/24` (Alınan dinamik IP ve maske).
+* **Sol Kısım:** `Son Keşif: SW-ACCESS-01 • Port: Port-1/0/18 (VLAN 102)` (Bağlı olunan aktif switch kimliği).
+* **Sağ Kısım:** `IP: 192.0.2.45/24` (Alınan dinamik IP ve maske).
 
 ---
 
