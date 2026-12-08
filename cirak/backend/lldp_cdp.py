@@ -217,13 +217,26 @@ class LLDPCdpTest(BaseTest):
 
         return None
 
+    @staticmethod
+    def _shorten_port_name(port_str: str) -> str:
+        """Abbreviate long switch interface names (e.g. GigabitEthernet1/0/24 -> Gi1/0/24) for 800x480 cards."""
+        if not port_str:
+            return port_str
+        return (
+            port_str
+            .replace("TenGigabitEthernet", "Te")
+            .replace("GigabitEthernet", "Gi")
+            .replace("FastEthernet", "Fa")
+        )
+
     def run(self) -> TestResult:
         """Run L2 switch discovery (CDP, LLDP, 802.1X NAC, PVST+ BPDU, and MAC OUI inspection)."""
         start_time = time.time()
 
         if self.simulate:
             info = self._get_simulated_info()
-            summary = f"[{info.protocol}] {info.system_name} | Port: {info.port_id} | VLAN: {info.vlan_id or 'Bilinmiyor / Etiketsiz'}"
+            port_short = self._shorten_port_name(info.port_id)
+            summary = f"[{info.protocol}] {info.system_name} | Port: {port_short} | VLAN: {info.vlan_id or 'Bilinmiyor / Etiketsiz'}"
             return self._create_result(
                 status=TestStatus.PASSED,
                 start_time=start_time,
@@ -235,8 +248,9 @@ class LLDPCdpTest(BaseTest):
         cached = self.get_cached_discovery(self.interface)
         if cached and cached.get("protocol", "").startswith(("CDP", "LLDP")):
             proto = cached.get("protocol", "CDP/LLDP")
+            port_short = self._shorten_port_name(str(cached.get("port_id", "")))
             summary = (
-                f"[{proto}] {cached['system_name']} | Port: {cached['port_id']} "
+                f"[{proto}] {cached['system_name']} | Port: {port_short} "
                 f"| VLAN: {cached.get('vlan_id') or 'Bilinmiyor / Etiketsiz'}"
             )
             status = TestStatus.WARNING if cached.get("is_unauthorized_switch") else TestStatus.PASSED
@@ -253,8 +267,9 @@ class LLDPCdpTest(BaseTest):
         if info and (info.system_name or info.port_id or info.chassis_id):
             if self.interface in self._nac_active_ifaces and "NAC" not in info.protocol:
                 info.protocol = f"{info.protocol} + 802.1X NAC"
+            port_short = self._shorten_port_name(info.port_id or "Bekleniyor")
             summary = (
-                f"[{info.protocol}] {info.system_name or info.vendor} | Port: {info.port_id or 'Bekleniyor'} "
+                f"[{info.protocol}] {info.system_name or info.vendor} | Port: {port_short} "
                 f"| VLAN: {info.vlan_id or 'Bilinmiyor / Etiketsiz'}"
             )
             status = TestStatus.WARNING if info.is_unauthorized_switch else TestStatus.PASSED

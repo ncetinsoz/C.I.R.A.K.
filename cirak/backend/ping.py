@@ -79,11 +79,11 @@ class PingTest(BaseTest):
                 }
             )
 
-        # Run system ping bound to target interface to prevent routing via wrong interface
+        # Run fast system ping (-i 0.2 => ~0.6s for 4 packets) bound to target interface
         cmd = ["ping"]
         if self.interface and self.interface != "lo":
             cmd += ["-I", self.interface]
-        cmd += ["-c", str(self.count), "-W", str(int(self.timeout_sec)), gateway]
+        cmd += ["-i", "0.2", "-c", str(self.count), "-W", str(int(self.timeout_sec)), gateway]
 
         try:
             res = subprocess.run(
@@ -94,8 +94,8 @@ class PingTest(BaseTest):
                 timeout=10,
                 shell=False,
             )
-            if res.returncode != 0 and "-I" in cmd:
-                # Fallback without -I in case capability or interface name restricts it
+            if res.returncode != 0 and ("-I" in cmd or "-i" in cmd):
+                # Fallback without -I / -i in case capability, interface, or interval restricts it
                 fallback_cmd = ["ping", "-c", str(self.count), "-W", str(int(self.timeout_sec)), gateway]
                 res = subprocess.run(
                     fallback_cmd,

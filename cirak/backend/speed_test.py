@@ -184,15 +184,7 @@ class SpeedTestEngine:
         gw_info = NetworkDetector.get_default_gateway()
         gw_ip = gw_info["gateway"] if gw_info else None
 
-        # 1. Honest ICMP latency, jitter, and packet loss measurement (prioritize iperf_server if configured)
-        ping_target = self.iperf_server or (host if not is_placeholder else gw_ip)
-        latency, jitter, loss = self._ping_host(ping_target) if ping_target else (0.0, 0.0, 100.0)
-        if (latency == 0.0 or loss == 100.0) and gw_ip and gw_ip != ping_target:
-            latency, jitter, loss = self._ping_host(gw_ip)
-
-        display_host = self.iperf_server or (host if not is_placeholder else (gw_ip or host or "lan"))
-
-        # 2. Try real iPerf3 measurement against configured iPerf3 target, internal host, or gateway
+        # 1. Try real iPerf3 measurement first when self.iperf_server is configured (avoids 3s ICMP timeout on ping-disabled DMZ)
         iperf_candidates = []
         for cand in (self.iperf_server, None if is_placeholder else host, gw_ip):
             if cand and cand not in iperf_candidates:
@@ -200,12 +192,35 @@ class SpeedTestEngine:
 
         iperf_mbps = 0.0
         iperf_used_host = ""
-        for cand in iperf_candidates:
-            measured = self._try_iperf3(cand)
+        if self.iperf_server:
+            measured = self._try_iperf3(self.iperf_server)
             if measured > 0.0:
                 iperf_mbps = measured
-                iperf_used_host = cand
-                break
+                iperf_used_host = self.iperf_server
+
+        # 2. Measure ICMP RTT/jitter/loss when not already resolved by iperf_server
+        if iperf_mbps > 0.0 and iperf_used_host == self.iperf_server:
+            k_rtt, k_jit = self._last_iperf_rtt.get(iperf_used_host, (0.0, 0.0))
+            if k_rtt > 0.0:
+                latency, jitter, loss = k_rtt, k_jit, 0.0
+            else:
+                latency, jitter, loss = self._measure_tcp_rtt_jitter(iperf_used_host, 5201, samples=4)
+        else:
+            ping_target = self.iperf_server or (host if not is_placeholder else gw_ip)
+            latency, jitter, loss = self._ping_host(ping_target) if ping_target else (0.0, 0.0, 100.0)
+            if not self.iperf_server and (latency == 0.0 or loss == 100.0) and gw_ip and gw_ip != ping_target:
+                latency, jitter, loss = self._ping_host(gw_ip)
+
+            for cand in iperf_candidates:
+                if cand == self.iperf_server:
+                    continue
+                measured = self._try_iperf3(cand)
+                if measured > 0.0:
+                    iperf_mbps = measured
+                    iperf_used_host = cand
+                    break
+
+        display_host = self.iperf_server or (host if not is_placeholder else (gw_ip or host or "lan"))
 
         if iperf_mbps > 0.0:
             if latency == 0.0 or loss == 100.0:

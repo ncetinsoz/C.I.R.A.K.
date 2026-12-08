@@ -8,6 +8,7 @@ from dataclasses import asdict
 from pathlib import Path
 import random
 import re
+import select
 import socket
 import struct
 import subprocess
@@ -159,15 +160,16 @@ class DHCPTest(BaseTest):
         )
 
     def discover_dhcp_servers(self) -> List[DHCPInfo]:
-        """Broadcast DHCPDISCOVER and collect all DHCPOFFER packets (UDP 68 + AF_PACKET L2 fallback)."""
+        """
+        Broadcast DHCPDISCOVER directly over raw AF_PACKET (bypassing UDP port 68 bind/NM conflicts),
+        capture broadcast & unicast DHCPOFFER/DHCPACK frames via select(), and fall back to
+        DHCPINFORM (Option 53=8) if an assigned IP exists and no offer arrived.
+        """
         offers: List[DHCPInfo] = []
         seen_servers = set()
-        sock = None
-        l2_sock = None
-        l2_mac_by_ip: Dict[str, str] = {}
 
-        def _record_offer(raw_payload: bytes, sender_ip: str, l2_mac: Optional[str], rtt_ms: float):
-            if len(raw_payload) < 8 or struct.unpack("!I", raw_payload[4:8])[0] != xid:
+        def _record_offer(raw_payload: bytes, xid_expected: int, l2_mac: Optional[str], rtt_ms: float):
+            if len(raw_payload) < 8 or struct.unpack("!I", raw_payload[4:8])[0] != xid_expected:
                 return
             parsed = self._parse_dhcp_offer(raw_payload, rtt_ms, l2_src_mac=l2_mac)
             if not parsed:
@@ -185,22 +187,85 @@ class DHCPTest(BaseTest):
                 seen_servers.add(dedup_key)
                 offers.append(parsed)
 
+        # 1. Primary Path: Raw L2 AF_PACKET (ETH_P_ALL = 0x0003) — no UDP/68 bind() required
+        l2_sock = None
+        l2_mac_by_ip: Dict[str, str] = {}
         try:
-            # Optional L2 raw socket to capture Ethernet source MAC and unicast DHCPOFFERs off the wire
-            try:
-                l2_sock = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(0x0800))
-                l2_sock.bind((self.interface, 0))
-                l2_sock.setblocking(False)
-            except Exception:
+            l2_sock = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(0x0003))
+            l2_sock.bind((self.interface, 0))
+            l2_sock.setblocking(False)
+        except Exception:
+            if l2_sock:
+                try:
+                    l2_sock.close()
+                except Exception:
+                    pass
                 l2_sock = None
 
+        if l2_sock is not None:
+            try:
+                xid_disc = random.randint(1, 0xFFFFFFFF)
+                disc_dhcp = self._build_dhcp_discover(xid_disc)
+                disc_frame = self._build_l2_dhcp_frame(
+                    disc_dhcp, src_ip="0.0.0.0", dst_ip="255.255.255.255"
+                )
+                t_send = time.time()
+                l2_sock.send(disc_frame)
+
+                total_deadline = t_send + self.timeout_sec
+                discover_window = min(1.2, self.timeout_sec * 0.6)
+                discover_deadline = t_send + discover_window
+
+                while time.time() < discover_deadline:
+                    if self.is_cancelled:
+                        break
+                    rem = max(0.02, discover_deadline - time.time())
+                    readable, _, _ = select.select([l2_sock], [], [], min(0.2, rem))
+                    if readable:
+                        rtt = (time.time() - t_send) * 1000.0
+                        for _src_ip, src_mac, udp_payload in self._drain_l2_dhcp_frames(l2_sock, l2_mac_by_ip):
+                            _record_offer(udp_payload, xid_disc, src_mac, rtt)
+
+                # If no DHCPOFFER arrived in the first window and interface has an assigned IPv4,
+                # send DHCPINFORM (Option 53=8) to verify the authoritative DHCP server via DHCPACK.
+                if not offers and not self.is_cancelled and time.time() < total_deadline:
+                    cidr_ip = NetworkDetector.get_ip_address_cidr(self.interface) or ""
+                    current_ip = cidr_ip.split("/")[0].strip() if cidr_ip else ""
+                    if current_ip and not current_ip.startswith("127."):
+                        xid_inf = random.randint(1, 0xFFFFFFFF)
+                        inf_dhcp = self._build_dhcp_inform(xid_inf, current_ip)
+                        inf_frame = self._build_l2_dhcp_frame(
+                            inf_dhcp, src_ip=current_ip, dst_ip="255.255.255.255"
+                        )
+                        t_inf = time.time()
+                        l2_sock.send(inf_frame)
+
+                        while time.time() < total_deadline:
+                            if self.is_cancelled:
+                                break
+                            rem = max(0.02, total_deadline - time.time())
+                            readable, _, _ = select.select([l2_sock], [], [], min(0.2, rem))
+                            if readable:
+                                rtt = (time.time() - t_inf) * 1000.0
+                                for _src_ip, src_mac, udp_payload in self._drain_l2_dhcp_frames(l2_sock, l2_mac_by_ip):
+                                    _record_offer(udp_payload, xid_inf, src_mac, rtt)
+            except Exception:
+                pass
+            finally:
+                try:
+                    l2_sock.close()
+                except Exception:
+                    pass
+            return offers
+
+        # 2. Fallback Path (only when AF_PACKET is unavailable, e.g., unprivileged unit tests)
+        sock = None
+        try:
             sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             sock.setsockopt(socket.SOL_SOCKET, getattr(socket, "SO_REUSEPORT", 15), 1)
-
             try:
-                # SO_BINDTODEVICE (requires CAP_NET_RAW)
                 sock.setsockopt(socket.SOL_SOCKET, 25, self.interface.encode())
             except Exception:
                 pass
@@ -218,33 +283,21 @@ class DHCPTest(BaseTest):
                 if self.is_cancelled:
                     break
                 rem = max(0.05, deadline - time.time())
-                sock.settimeout(min(0.25, rem) if l2_sock else rem)
+                sock.settimeout(rem)
                 try:
-                    data, addr = sock.recvfrom(2048)
+                    data, _addr = sock.recvfrom(2048)
                 except socket.timeout:
-                    data, addr = None, None
-
-                rtt = (time.time() - t_send) * 1000.0
-                l2_frames = self._drain_l2_dhcp_frames(l2_sock, l2_mac_by_ip)
-
-                if data is not None:
-                    sender_ip = addr[0] if isinstance(addr, tuple) and addr else ""
-                    _record_offer(data, sender_ip, l2_mac_by_ip.get(sender_ip), rtt)
-
-                for src_ip, src_mac, udp_payload in l2_frames:
-                    _record_offer(udp_payload, src_ip, src_mac, rtt)
-
-                if data is None and not l2_sock:
                     break
+                rtt = (time.time() - t_send) * 1000.0
+                _record_offer(data, xid, None, rtt)
         except Exception:
             pass
         finally:
-            for s in (sock, l2_sock):
-                if s:
-                    try:
-                        s.close()
-                    except Exception:
-                        pass
+            if sock:
+                try:
+                    sock.close()
+                except Exception:
+                    pass
 
         return offers
 
@@ -387,6 +440,83 @@ class DHCPTest(BaseTest):
         )
         return header + options
 
+    @staticmethod
+    def _ipv4_checksum(header: bytes) -> int:
+        """Compute RFC 1071 16-bit one's-complement IPv4 header checksum."""
+        if len(header) % 2 == 1:
+            header += b"\x00"
+        total = 0
+        for i in range(0, len(header), 2):
+            total += (header[i] << 8) + header[i + 1]
+        while total >> 16:
+            total = (total & 0xFFFF) + (total >> 16)
+        return (~total) & 0xFFFF
+
+    def _build_l2_dhcp_frame(
+        self,
+        dhcp_payload: bytes,
+        src_ip: str = "0.0.0.0",
+        dst_ip: str = "255.255.255.255",
+    ) -> bytes:
+        """Build complete Ethernet + IPv4 (RFC 1071 checksum) + UDP (68->67) + DHCP frame."""
+        src_mac = self._get_interface_mac_bytes()
+        dst_mac = b"\xff\xff\xff\xff\xff\xff"
+        eth_hdr = dst_mac + src_mac + struct.pack("!H", 0x0800)
+
+        udp_len = 8 + len(dhcp_payload)
+        udp_hdr = struct.pack("!HHHH", 68, 67, udp_len, 0)
+
+        ip_total_len = 20 + udp_len
+        ip_id = random.randint(1, 0xFFFF)
+        ip_no_csum = struct.pack(
+            "!BBHHHBBH4s4s",
+            0x45,
+            0x10,
+            ip_total_len,
+            ip_id,
+            0,
+            64,
+            17,
+            0,
+            socket.inet_aton(src_ip),
+            socket.inet_aton(dst_ip),
+        )
+        csum = self._ipv4_checksum(ip_no_csum)
+        ip_hdr = ip_no_csum[:10] + struct.pack("!H", csum) + ip_no_csum[12:]
+        return eth_hdr + ip_hdr + udp_hdr + dhcp_payload
+
+    def _build_dhcp_inform(self, xid: int, client_ip: str) -> bytes:
+        """Build DHCPINFORM (Option 53=8) for verifying authoritative server on reserved networks."""
+        op = 1
+        htype = 1
+        hlen = 6
+        hops = 0
+        secs = 0
+        flags = 0x8000
+        ciaddr = socket.inet_aton(client_ip)
+        yiaddr = b"\x00" * 4
+        siaddr = b"\x00" * 4
+        giaddr = b"\x00" * 4
+        mac_bytes = self._get_interface_mac_bytes()
+        chaddr = mac_bytes + (b"\x00" * 10)
+        sname = b"\x00" * 64
+        file_ = b"\x00" * 128
+        cookie = b"\x63\x82\x53\x63"
+
+        options = (
+            b"\x35\x01\x08"                  # Option 53: DHCPINFORM
+            b"\x3d\x07\x01" + mac_bytes +    # Option 61: Client-Identifier
+            b"\x37\x04\x01\x03\x06\x0f"      # Option 55: Parameter Request List
+            b"\xff"                          # End Option
+        )
+
+        header = struct.pack(
+            "!BBBBIHH4s4s4s4s16s64s128s4s",
+            op, htype, hlen, hops, xid, secs, flags,
+            ciaddr, yiaddr, siaddr, giaddr, chaddr, sname, file_, cookie,
+        )
+        return header + options
+
     def _parse_dhcp_offer(
         self,
         data: bytes,
@@ -394,14 +524,14 @@ class DHCPTest(BaseTest):
         l2_src_mac: Optional[str] = None,
     ) -> Optional[DHCPInfo]:
         """
-        Parse BOOTP/DHCP reply.
+        Parse BOOTP/DHCP reply (DHCPOFFER or DHCPACK).
         Never copies client 'chaddr' into server_mac; resolves true server MAC via L2 frame or ARP table,
         returning "Bilinmiyor" if unresolvable.
         """
         if len(data) < 240:
             return None
 
-        # Reject BOOTREQUEST (op == 1) so looped-back DHCPDISCOVER is never misparsed
+        # Reject BOOTREQUEST (op == 1) so looped-back DHCPDISCOVER/INFORM is never misparsed
         if data[0] == 1:
             return None
 
@@ -409,11 +539,13 @@ class DHCPTest(BaseTest):
         if magic_cookie != b"\x63\x82\x53\x63":
             return None
 
+        ciaddr = socket.inet_ntoa(data[12:16])
         yiaddr = socket.inet_ntoa(data[16:20])
         giaddr = socket.inet_ntoa(data[24:28])
+        effective_ip = yiaddr if yiaddr != "0.0.0.0" else ciaddr
 
         info = DHCPInfo(
-            offered_ip=yiaddr,
+            offered_ip=effective_ip,
             server_mac="Bilinmiyor",
             response_time_ms=round(rtt_ms, 1),
         )
