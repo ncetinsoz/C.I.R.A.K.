@@ -10,6 +10,7 @@ returns 0.0 Mbps and "Ölçülemedi (iPerf3 Hedefi Yok)" while honestly reportin
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 import json
+import os
 import re
 import shutil
 import socket
@@ -78,6 +79,7 @@ class SpeedTestEngine:
             self.iperf_server = iperf_server.strip() or None
         else:
             self.iperf_server = self._load_configured_iperf_server(user_cfg)
+        self._last_iperf_rtt: dict[str, tuple[float, float]] = {}
         self._is_cancelled = False
 
     @staticmethod
@@ -182,13 +184,11 @@ class SpeedTestEngine:
         gw_info = NetworkDetector.get_default_gateway()
         gw_ip = gw_info["gateway"] if gw_info else None
 
-        # 1. Honest ICMP latency, jitter, and packet loss measurement
-        if not is_placeholder and host:
-            latency, jitter, loss = self._ping_host(host)
-        elif gw_ip:
+        # 1. Honest ICMP latency, jitter, and packet loss measurement (prioritize iperf_server if configured)
+        ping_target = self.iperf_server or (host if not is_placeholder else gw_ip)
+        latency, jitter, loss = self._ping_host(ping_target) if ping_target else (0.0, 0.0, 100.0)
+        if (latency == 0.0 or loss == 100.0) and gw_ip and gw_ip != ping_target:
             latency, jitter, loss = self._ping_host(gw_ip)
-        else:
-            latency, jitter, loss = 0.0, 0.0, 100.0
 
         display_host = self.iperf_server or (host if not is_placeholder else (gw_ip or host or "lan"))
 
@@ -208,14 +208,20 @@ class SpeedTestEngine:
                 break
 
         if iperf_mbps > 0.0:
+            if latency == 0.0 or loss == 100.0:
+                k_rtt, k_jit = self._last_iperf_rtt.get(iperf_used_host, (0.0, 0.0))
+                if k_rtt > 0.0:
+                    latency, jitter, loss = k_rtt, k_jit, 0.0
+                else:
+                    latency, jitter, loss = self._measure_tcp_rtt_jitter(iperf_used_host, 5201, samples=4)
             http_code = self._probe_http_status(self.internal_url) if not is_placeholder else 0
             return SpeedTargetResult(
                 target_name="İç Ağ (Kampüs LAN)",
                 target_url=self.internal_url,
                 host=iperf_used_host or display_host,
                 download_mbps=round(iperf_mbps, 1),
-                latency_ms=round(latency, 1),
-                jitter_ms=round(jitter, 1),
+                latency_ms=round(latency, 2),
+                jitter_ms=round(jitter, 2),
                 packet_loss_pct=round(loss, 1),
                 http_status=http_code,
                 status_desc=self._rate_quality(iperf_mbps, http_code),
@@ -230,14 +236,21 @@ class SpeedTestEngine:
                 self.internal_url, streams=4, duration_sec=2.0
             )
 
+        if (latency == 0.0 or loss == 100.0):
+            if self.iperf_server:
+                latency, jitter, loss = self._measure_tcp_rtt_jitter(self.iperf_server, 5201, samples=4)
+            elif not is_placeholder and host:
+                tcp_port = parsed_url.port or (443 if parsed_url.scheme == "https" else 80)
+                latency, jitter, loss = self._measure_tcp_rtt_jitter(host, tcp_port, samples=4)
+
         if total_bytes >= _MIN_INTERNAL_STREAM_BYTES and http_mbps > 0.0:
             return SpeedTargetResult(
                 target_name="İç Ağ (Kampüs LAN)",
                 target_url=self.internal_url,
                 host=display_host,
                 download_mbps=round(http_mbps, 1),
-                latency_ms=round(latency, 1),
-                jitter_ms=round(jitter, 1),
+                latency_ms=round(latency, 2),
+                jitter_ms=round(jitter, 2),
                 packet_loss_pct=round(loss, 1),
                 http_status=status_code,
                 status_desc=self._rate_quality(http_mbps, status_code),
@@ -249,8 +262,8 @@ class SpeedTestEngine:
             target_url=self.internal_url,
             host=display_host,
             download_mbps=0.0,
-            latency_ms=round(latency, 1),
-            jitter_ms=round(jitter, 1),
+            latency_ms=round(latency, 2),
+            jitter_ms=round(jitter, 2),
             packet_loss_pct=round(loss, 1),
             http_status=status_code,
             status_desc="Ölçülemedi (iPerf3 Hedefi Yok)",
@@ -261,6 +274,9 @@ class SpeedTestEngine:
         parsed = urllib.parse.urlparse(self.external_url)
         host = parsed.hostname or "speed.cloudflare.com"
         latency, jitter, loss = self._ping_host(host)
+        if latency == 0.0 or loss == 100.0:
+            tcp_port = parsed.port or (443 if parsed.scheme == "https" else 80)
+            latency, jitter, loss = self._measure_tcp_rtt_jitter(host, tcp_port, samples=4)
 
         mbps, status_code, total_bytes = self._multi_stream_http_detailed(
             self.external_url, streams=4, duration_sec=3.2
@@ -269,7 +285,6 @@ class SpeedTestEngine:
             mbps = 0.0
 
         if mbps == 0.0 and self.external_fallback_url and status_code == 0:
-            _, status_code = self._probe_http_status(self.external_fallback_url), 0
             status_code = self._probe_http_status(self.external_fallback_url)
 
         return SpeedTargetResult(
@@ -277,8 +292,8 @@ class SpeedTestEngine:
             target_url=self.external_url,
             host=host,
             download_mbps=round(mbps, 1),
-            latency_ms=round(latency, 1),
-            jitter_ms=round(jitter, 1),
+            latency_ms=round(latency, 2),
+            jitter_ms=round(jitter, 2),
             packet_loss_pct=round(loss, 1),
             http_status=status_code,
             status_desc=self._rate_quality(mbps, status_code),
@@ -365,7 +380,10 @@ class SpeedTestEngine:
         return 0.0, status_code, total_bytes
 
     def _try_iperf3(self, host: str) -> float:
-        """If iperf3 is installed and TCP port 5201 is open on target host, run native iperf3 test."""
+        """
+        If iperf3 is installed and TCP port 5201 is open on target host, run native iperf3 test.
+        Also extracts Linux kernel sender.mean_rtt & sender.rttvar (us -> ms) into _last_iperf_rtt.
+        """
         if not host or not shutil.which("iperf3"):
             return 0.0
         try:
@@ -382,12 +400,70 @@ class SpeedTestEngine:
             if res.returncode == 0 and res.stdout:
                 data = json.loads(res.stdout)
                 if "error" not in data:
-                    bps = data.get("end", {}).get("sum_received", {}).get("bits_per_second", 0.0)
+                    end_node = data.get("end", {})
+                    rtts_ms = []
+                    jitters_ms = []
+                    for stream in end_node.get("streams", []):
+                        sender = stream.get("sender", {}) if isinstance(stream, dict) else {}
+                        mean_rtt_us = sender.get("mean_rtt")
+                        rttvar_us = sender.get("rttvar")
+                        if isinstance(mean_rtt_us, (int, float)) and mean_rtt_us > 0:
+                            rtts_ms.append(float(mean_rtt_us) / 1000.0)
+                        if isinstance(rttvar_us, (int, float)) and rttvar_us >= 0:
+                            jitters_ms.append(float(rttvar_us) / 1000.0)
+                    if rtts_ms:
+                        avg_rtt_ms = sum(rtts_ms) / len(rtts_ms)
+                        avg_jit_ms = (sum(jitters_ms) / len(jitters_ms)) if jitters_ms else 0.0
+                        self._last_iperf_rtt[host] = (avg_rtt_ms, avg_jit_ms)
+
+                    bps = end_node.get("sum_received", {}).get("bits_per_second", 0.0)
                     if bps and bps > 0:
                         return float(bps) / 1_000_000.0
         except Exception:
             pass
         return 0.0
+
+    def _measure_tcp_rtt_jitter(
+        self, host: str, port: int, samples: int = 4
+    ) -> tuple[float, float, float]:
+        """
+        Measure real L4 TCP handshake RTT, IPDV jitter (|t[i] - t[i-1]|), and connection loss
+        for targets where ICMP echo is filtered by a firewall.
+        """
+        if not host or self._is_placeholder_host(host) or samples <= 0:
+            return 0.0, 0.0, 100.0
+
+        rtts_ms = []
+        failures = 0
+        for _ in range(samples):
+            if self._is_cancelled:
+                break
+            sock = None
+            t0 = time.perf_counter()
+            try:
+                sock = socket.create_connection((host, port), timeout=1.5)
+                rtts_ms.append((time.perf_counter() - t0) * 1000.0)
+            except Exception:
+                failures += 1
+            finally:
+                if sock:
+                    try:
+                        sock.close()
+                    except Exception:
+                        pass
+
+        total_attempts = len(rtts_ms) + failures
+        if total_attempts == 0 or not rtts_ms:
+            return 0.0, 0.0, 100.0
+
+        avg_rtt = sum(rtts_ms) / len(rtts_ms)
+        if len(rtts_ms) >= 2:
+            diffs = [abs(rtts_ms[i] - rtts_ms[i - 1]) for i in range(1, len(rtts_ms))]
+            jitter = sum(diffs) / len(diffs)
+        else:
+            jitter = 0.0
+        loss_pct = (failures / total_attempts) * 100.0
+        return avg_rtt, jitter, loss_pct
 
     @staticmethod
     def _rate_quality(mbps: float, status_code: int) -> str:
@@ -404,13 +480,14 @@ class SpeedTestEngine:
         return "Erişim Hatası"
 
     def _ping_host(self, host: str) -> tuple[float, float, float]:
-        """Ping host 3 times and return (avg_rtt, jitter, loss_pct)."""
+        """Ping host 3 times with LC_ALL=C and fallback without -I; return (avg_rtt, jitter, loss_pct)."""
         if not host:
             return 0.0, 0.0, 100.0
         cmd = ["ping"]
         if self.interface and self.interface != "lo":
             cmd += ["-I", self.interface]
         cmd += ["-c", "3", "-W", "1", host]
+        env = {**os.environ, "LC_ALL": "C"}
 
         try:
             res = subprocess.run(
@@ -420,8 +497,21 @@ class SpeedTestEngine:
                 text=True,
                 timeout=3.5,
                 shell=False,
+                env=env,
             )
-            output = res.stdout
+            if res.returncode != 0 and "-I" in cmd:
+                fallback_cmd = ["ping", "-c", "3", "-W", "1", host]
+                res = subprocess.run(
+                    fallback_cmd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    text=True,
+                    timeout=3.5,
+                    shell=False,
+                    env=env,
+                )
+
+            output = res.stdout or ""
 
             loss_match = re.search(r"(\d+(?:\.\d+)?)%\s*packet loss", output)
             loss_pct = float(loss_match.group(1)) if loss_match else 100.0
