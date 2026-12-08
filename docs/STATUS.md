@@ -15,11 +15,14 @@
 
 ## 2. Sohbetler Arası Notlar (İşleyen Rol Kendi Satırını Siler)
 
+- `[@thesis-doc]` Resmi tez teklif raporu kesinleşti: `docs/academic/danisman_sunum_ozeti.md` ve `GLOSSARY.md` içinden anket (`SUS`/`TAM`) ve `MTTD/MTTA/MTTR` süre ölçümü vurgularını çıkar; değerlendirmeyi TBAM senaryo tabanlı teknik doğrulama (yetkisiz DHCP tespiti, L2 iz sürme, üst bağlantı emniyet kilidi) ve TSM maliyet karşılaştırmasına hizala. (Kaynak: `orchestrator`)
+- `[@kalfa-dss]` Faz 1'e geçerken teklif stratejisi gereği değerlendirme odağı `MTTA/MTTR` yerine TBAM senaryo doğruluğu ve Akıllı Emniyet Kilidi (`uplink` koruması + yarı otonom karar desteği) olacak; onaylı SSH port kapatma modülü arka planda Faz 2 opsiyonel yeteneği olarak kurgulanacak. (Kaynak: `orchestrator`)
 - `[@net-backend]` Dalga 2 K.A.L.F.A. istemcisi için `docs/API_CONTRACT.md` (`schema_version: "0.4"`) üzerinde `TelemetryEnvelope`, 5 saha şeması (`autotest`, `rogue-dhcp`, `arp-conflict`, `snmp-summary`, `verify`), `policies/active` ve sakla-ve-ilet/OPSEC kuralları hazırlandı. (Kaynak: `kalfa-dss`)
 - `[@kalfa-dss]` Faz 0 OPSEC/API şemaları onaylandı; Faz 1'de `docs/API_CONTRACT.md:44,108,142,153,188,280` dokümantasyon MAC örneklerini resmi RFC 7042 tekil yayın bloğu (`00:00:5e:00:53:xx`) ile hizala. (Kaynak: `sec-audit`)
 
 ## 3. Sabit Kararlar
 
-- **Sıfır Tahmin / Akademik Dürüstlük:** Ç.I.R.A.K. bilimsel bir tez ölçüm cihazıdır; ölçülemeyen hiçbir ağ parametresi (hız, fiziksel link, VLAN, DHCP) formülle tahmin edilmez veya simülasyon verisi gerçek sonuç gibi gösterilmez, açıkça `"Ölçülemedi / Bilinmiyor"` olarak raporlanır.
+- **TBAM Doğrulama Stratejisi:** Tez katkısı anket/ölçek veya `MTTD/MTTA/MTTR` kronometre ölçümleriyle değil; **TBAM (Peffers vd., 2007)** çerçevesinde yetkisiz DHCP yakalama, SNMP/L2 fiziksel port iz sürme, üst bağlantı korumalı **Akıllı Emniyet Kilidi** karar tutarlılığı ve Ç.I.R.A.K. işlevsel/TSM karşılaştırmasıyla doğrulanır.
+- **Sıfır Tahmin / Akademik Dürüstlük:** Ç.I.R.A.K. bilimsel bir tez ölçüm cihazıdır; ölçülemeyen hiçbir ağ parametresi (hız, fiziksel link, VLAN, DHCP) formülle tahmin edilmez, açıkça `"Ölçülemedi / Bilinmiyor"` olarak raporlanır.
 - **Akademik Dil ve Sürümleme:** Tüm metinler `docs/GLOSSARY.md` uyumlu akademik Türkçe ile yazılır; tez savunmasına kadar `0.x` hattında ilerlenir, savunma sonrası canlıya geçişte `v1.0.0` yayımlanır.
 - **Sıfır İfşa (OPSEC) & Kampüs Güvenliği:** Açık depoda kurumsal IP, alan adı, SNMP dizgisi veya cihaz parmak izi bulunamaz; aktif port kapatma (`link-flap`) veya ağ geçidine UDP yükü gönderme gibi kesinti yaratabilecek davranışlar kapalı tutulur.
