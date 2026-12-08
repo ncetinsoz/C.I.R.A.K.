@@ -23,8 +23,12 @@
   - `top_bar.py`: Açılışta `~/.config/cirak/settings.json` içindeki özel `profile_name` değeri `config.load_user_settings()` üzerinden okunuyor.
   - `main_window.py` & `autotest_view.py`: Ana menüden "Otomatik Test" kartına ilk girişte (`not _is_running and last_report is None`) `QTimer.singleShot(100, auto_start_if_needed)` ile test akıcı şekilde otomatik başlatılıyor.
   - `discovery_view.py`: Flaşör metni RPi 4 ACT LED ritim flaşörü ve kesintisiz `ethtool -p` ile hizalandı.
+- **`v0.4.1` Ekran Cilası (`autotest_view.py`, `bottom_bar.py`):**
+  - Üst özet rozeti: `WARNING` varken kehribar `! UYARI İLE TAMAMLANDI (X/6)`, `FAILED` varken kırmızı `✗ HATA İLE TAMAMLANDI (X/6)`, yalnızca `6/6` `PASSED` olduğunda yeşil `✓ TÜM TESTLER GEÇTİ (6/6)`.
+  - Kart sağ üst rozetleri tüm 6 kartta tek tip (`✓ BAŞARILI`, `! UYARI`, `✗ BAŞARISIZ`, `- ATLANDI`).
+  - `GigabitEthernet`->`Gi` kısaltması (`autotest_view.py`, `bottom_bar.py`), `Sorgu: ` önek temizliği ve `wordWrap=True` ile sağdan kesilme giderildi.
 
 ## 2. Doğrulama & Açık Öncelikler (Dalga 2)
 
-- **Doğrulama:** `44/44` pytest + offscreen `800×480` Dark/Light & canlı saha yaması doğrulaması geçti.
+- **Doğrulama:** `44/44` pytest + offscreen `800×480` Dark/Light & `v0.4.1` ekran cilası doğrulaması geçti.
 - **Açık Maddeler:** Büyük görünümlerin (`settings_view.py`, `discovery_view.py`) modüler ayrıştırılması ve Dalga 2'de `AutoTestView`/`RogueDHCPView` için K.A.L.F.A. rapor gönderim durumu rozetinin eklenmesi.

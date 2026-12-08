@@ -70,17 +70,19 @@ class AutoTestStepCard(QFrame):
         header_layout.addStretch()
         header_layout.addWidget(self.status_badge)
 
-        # Detail lines (PlainText enforced + Ignored horizontal policy for zero 800px overflow)
+        # Detail lines (PlainText enforced + Ignored horizontal policy + wordWrap for zero clipping)
         self.line1 = QLabel("Henüz test edilmedi")
         self.line1.setObjectName("AutoTestStepLine1")
         self.line1.setTextFormat(Qt.PlainText)
+        self.line1.setWordWrap(True)
         self.line1.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-        l1_font = QFont("DejaVu Sans Mono", 9, QFont.Bold)
+        l1_font = QFont("DejaVu Sans Mono", 8, QFont.Bold)
         self.line1.setFont(l1_font)
 
         self.line2 = QLabel("")
         self.line2.setObjectName("AutoTestStepLine2")
         self.line2.setTextFormat(Qt.PlainText)
+        self.line2.setWordWrap(True)
         self.line2.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         l2_font = QFont("DejaVu Sans Mono", 8)
         self.line2.setFont(l2_font)
@@ -89,6 +91,18 @@ class AutoTestStepCard(QFrame):
         layout.addWidget(self.line1)
         layout.addWidget(self.line2)
         layout.addStretch()
+
+    @staticmethod
+    def _compact_summary_text(text: str) -> str:
+        s = (text or "").strip()
+        s = (
+            s.replace("TenGigabitEthernet", "Te")
+            .replace("GigabitEthernet", "Gi")
+            .replace("FastEthernet", "Fa")
+        )
+        if s.startswith("Sorgu: "):
+            s = s[len("Sorgu: "):].strip()
+        return s
 
     def update_theme(self):
         """Re-apply current card state with active theme palette."""
@@ -175,7 +189,7 @@ class AutoTestStepCard(QFrame):
         )
 
         if result.status == TestStatus.PASSED:
-            badge_text = f"✓ {result.duration_ms:.0f} ms" if (result.duration_ms > 0 and self.step_num in (3, 4, 5, 6)) else "✓ BAŞARILI"
+            badge_text = "✓ BAŞARILI"
             border_color = colors["status_success"]
             badge_bg = "#022c22" if is_dark else "#dcfce7"
             badge_style = f"""
@@ -220,7 +234,7 @@ class AutoTestStepCard(QFrame):
             line1_color = border_color
             line2_color = colors["text_secondary"]
         else:
-            badge_text = "ATLANDI"
+            badge_text = "- ATLANDI"
             border_color = colors["card_border"]
             badge_style = f"""
                 QLabel#AutoTestStepBadge {{
@@ -248,12 +262,12 @@ class AutoTestStepCard(QFrame):
         self.status_badge.setText(badge_text)
         self.status_badge.setStyleSheet(badge_style)
 
-        summary_parts = result.summary.split("|")
-        self.line1.setText((summary_parts[0].strip() if summary_parts else result.summary)[:52])
+        summary_parts = [self._compact_summary_text(p) for p in result.summary.split("|") if p.strip()]
+        self.line1.setText(summary_parts[0] if summary_parts else self._compact_summary_text(result.summary))
         self.line1.setStyleSheet(f"background: transparent; color: {line1_color};")
 
         if len(summary_parts) > 1:
-            self.line2.setText(" | ".join(p.strip() for p in summary_parts[1:])[:56])
+            self.line2.setText(" | ".join(summary_parts[1:]))
             self.line2.setStyleSheet(f"background: transparent; color: {line2_color};")
         else:
             self.line2.setText(f"Süre: {result.duration_ms:.1f} ms" if result.duration_ms > 0 else "")
@@ -393,7 +407,20 @@ class AutoTestView(QWidget):
             }}
         """)
         if self.last_report is not None:
-            if self.last_report.overall_passed:
+            steps = self.last_report.steps
+            has_failed = any(s.status == TestStatus.FAILED for s in steps)
+            has_warning = any(s.status == TestStatus.WARNING for s in steps)
+            total = len(steps) or self.last_report.total_steps_count
+            all_passed = (
+                self.last_report.overall_passed
+                and not has_failed
+                and not has_warning
+                and self.last_report.passed_count == total
+            )
+            if has_failed:
+                bg = "#450a0a" if is_dark else "#fee2e2"
+                fg = colors["status_error"]
+            elif all_passed:
                 bg = "#022c22" if is_dark else "#dcfce7"
                 fg = colors["status_success"]
             else:
@@ -472,13 +499,21 @@ class AutoTestView(QWidget):
         self.retest_btn.setEnabled(True)
         self.progress_bar.setValue(100)
 
-        sec = report.total_duration_ms / 1000.0
-        self.footer_text.setText(f"Süre: {sec:.1f} saniye • {report.passed_count}/6 test başarıyla tamamlandı.")
+        steps = report.steps
+        total = len(steps) or report.total_steps_count
+        has_failed = any(s.status == TestStatus.FAILED for s in steps)
+        has_warning = any(s.status == TestStatus.WARNING for s in steps)
+        all_passed = report.overall_passed and not has_failed and not has_warning and report.passed_count == total
 
-        if report.overall_passed:
-            self.summary_badge.setText(f"✓ TÜM TESTLER GEÇTİ ({report.passed_count}/6)")
+        sec = report.total_duration_ms / 1000.0
+        self.footer_text.setText(f"Süre: {sec:.1f} saniye • {report.passed_count}/{total} test başarılı.")
+
+        if has_failed:
+            self.summary_badge.setText(f"✗ HATA İLE TAMAMLANDI ({report.passed_count}/{total})")
+        elif all_passed:
+            self.summary_badge.setText(f"✓ TÜM TESTLER GEÇTİ ({report.passed_count}/{total})")
         else:
-            self.summary_badge.setText(f"! TEST TAMAMLANDI ({report.passed_count}/6)")
+            self.summary_badge.setText(f"! UYARI İLE TAMAMLANDI ({report.passed_count}/{total})")
         self.update_theme()
 
     def _on_autotest_error(self, err_tuple):

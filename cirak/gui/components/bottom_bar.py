@@ -109,7 +109,13 @@ class BottomBar(QFrame):
         if lldp and (lldp.get("system_name") or lldp.get("port_id")):
             proto = lldp.get("protocol", "CDP/LLDP")
             sw_name = lldp.get("system_name", "Switch")
-            port_str = f" • {lldp.get('port_id')}" if lldp.get("port_id") else ""
+            raw_port = str(lldp.get("port_id") or "")
+            short_port = (
+                raw_port.replace("TenGigabitEthernet", "Te")
+                .replace("GigabitEthernet", "Gi")
+                .replace("FastEthernet", "Fa")
+            )
+            port_str = f" • {short_port}" if short_port else ""
             vlan_str = f" • VLAN {lldp['vlan_id']}" if lldp.get("vlan_id") else ""
             self.lbl_disc_val.setText(f"[{proto}] {sw_name}{port_str}{vlan_str}")
             self.lbl_disc_val.setStyleSheet(f"background: transparent; color: {disc_accent}; font-weight: 700;")
