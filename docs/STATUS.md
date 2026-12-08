@@ -1,6 +1,6 @@
 # Proje Anlık Durum Panosu (STATUS)
 
-**Mevcut Sürüm:** `v0.4.0` -> Hedef `v0.4.1` (Danışman Sunumu Öncesi Kararlı Saha Sürümü) | **Aktif Dalga:** `v0.4.1` Son Saha Kapanışı
+**Mevcut Sürüm:** `v0.4.1` (Danışman Sunumu Öncesi Kararlı Saha Sürümü — `46/46` Test & OPSEC Onaylı) | **Aktif Dalga:** `v0.4.1` Tamamlandı ✓ -> Dalga 2 (K.A.L.F.A. Faz 1) Hazır
 
 ## 1. Uzman Roller Anlık Durum Tablosu
 
