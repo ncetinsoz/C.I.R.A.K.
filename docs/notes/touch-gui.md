@@ -18,7 +18,7 @@
   - `autotest_view.py`: Raporlar `/tmp` yerine `~/.local/share/cirak/reports/` (`0700`) altında zaman damgalı ve `0600` (`O_CREAT | O_EXCL | O_NOFOLLOW`) izinli JSON dosyasına taşındı.
 - **Dürüst Ölçüm Gösterimi:**
   - `rogue_dhcp_view.py`: `dhcp_responded=False` veya `is_rogue=None` durumunda `"✓ AĞ TEMİZ"` yerine `"YANIT YOK / ÖLÇÜLEMEDİ"` gösteriliyor; çoklu DHCP tekliflerinde yetkisiz sunucular (`offers[]` / `rogue_servers[]`) IP/MAC ile listeleniyor.
-  - `speed_test_view.py`: İç ağ `0.0 Mbps` (`iPerf3 Hedefi Yok / Ölçülemedi`) sonucu bilgi rozeti ve RTT/erişilebilirlik verileriyle taşmadan sunuluyor.
+  - `speed_test_view.py`: İç ağ `0.0 Mbps` (`iPerf3 Hedefi Yok / Ölçülemedi`) sonucu bilgi rozeti ve RTT/erişilebilirlik verileriyle taşmadan sunuluyor; `< 1.0 ms` RTT/Jitter 2 ondalık basamakla (`0.42 ms`, `0.00 ms` dahil) gösteriliyor ve ölçülen iç ağ `iPerf3` hedefinde `res.host` alt başlıkta önceliklendiriliyor.
 - **Canlı Saha Birleşik Yaması:**
   - `top_bar.py`: Açılışta `~/.config/cirak/settings.json` içindeki özel `profile_name` değeri `config.load_user_settings()` üzerinden okunuyor.
   - `main_window.py` & `autotest_view.py`: Ana menüden "Otomatik Test" kartına ilk girişte (`not _is_running and last_report is None`) `QTimer.singleShot(100, auto_start_if_needed)` ile test akıcı şekilde otomatik başlatılıyor.

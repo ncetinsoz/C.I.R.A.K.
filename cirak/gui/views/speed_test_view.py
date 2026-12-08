@@ -211,6 +211,14 @@ class SpeedColumnCard(QFrame):
         cleaned = raw_target.replace("https://", "").replace("http://", "").split("/")[0]
         return (cleaned or raw_target)[:32]
 
+    @staticmethod
+    def _fmt_ms(val: float) -> str:
+        if 0.0 < val < 1.0:
+            return f"{val:.2f} ms"
+        if val >= 1.0:
+            return f"{val:.1f} ms"
+        return "0.00 ms"
+
     def update_result(self, res: SpeedTargetResult):
         self._last_state = "result"
         self._last_res = res
@@ -218,7 +226,12 @@ class SpeedColumnCard(QFrame):
         colors = ThemeManager.get_colors()
         self._apply_common_theme()
 
-        target_disp = self._sanitize_target_display(res.target_url or res.host, self.subtitle_text)
+        raw_target = (
+            (res.host or res.target_url)
+            if (self.is_internal and res.download_mbps > 0)
+            else (res.target_url or res.host)
+        )
+        target_disp = self._sanitize_target_display(raw_target, self.subtitle_text)
         is_http_ok = res.http_status in (200, 204, 301, 302)
         is_icmp_ok = res.latency_ms > 0.0 or res.packet_loss_pct < 100.0
         is_reachable = is_http_ok or is_icmp_ok
@@ -230,9 +243,9 @@ class SpeedColumnCard(QFrame):
             or is_reachable
         )
 
-        # Populate reachability & RTT cells honestly
-        self.lbl_rtt_v.setText(f"{res.latency_ms:.1f} ms" if res.latency_ms > 0 else "Ölçülemedi")
-        self.lbl_jit_v.setText(f"{res.jitter_ms:.1f} ms" if (res.latency_ms > 0 or res.jitter_ms > 0) else "--")
+        # Populate reachability & RTT/Jitter cells with sub-millisecond precision
+        self.lbl_rtt_v.setText(self._fmt_ms(res.latency_ms) if res.latency_ms > 0 else "Ölçülemedi")
+        self.lbl_jit_v.setText(self._fmt_ms(res.jitter_ms) if (res.latency_ms > 0 or res.jitter_ms > 0) else "--")
         self.lbl_loss_v.setText(f"%{res.packet_loss_pct:.0f}" if is_icmp_ok else "%100")
 
         if is_http_ok:
@@ -268,7 +281,7 @@ class SpeedColumnCard(QFrame):
             badge_txt = (res.status_desc or "Ölçüldü")[:36]
         elif is_honest_unmeasured:
             # Honest telemetry when no iPerf3 server exists on LAN (info badge, not red failure!)
-            rtt_note = f"{res.latency_ms:.1f} ms" if res.latency_ms > 0 else reach_txt
+            rtt_note = self._fmt_ms(res.latency_ms) if res.latency_ms > 0 else reach_txt
             self.sub_label.setText(f"Hedef: {target_disp} ({rtt_note})"[:44])
             self.speed_val_label.setText("0.0 Mbps • Ölçülemedi")
             self.speed_val_label.setStyleSheet(
