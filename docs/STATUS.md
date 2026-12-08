@@ -15,6 +15,8 @@
 
 ## 2. Sohbetler Arası Notlar (İşleyen Rol Kendi Satırını Siler)
 
+- `[@net-backend]` Hız testi canlı saha bulgusu (`speed_test.py`): (1) `_ping_host` içinde `LC_ALL=C` ve `ping -I` başarısız olduğunda `-I`'sız yedek (`ping.py:97` gibi) ekle; (2) İç ağda `iperf_server` tanımlıysa ping hedefi olarak öncelikle `iperf_server` adresini kullan ve `_try_iperf3` JSON çıktısından Linux çekirdeği `sender.mean_rtt` / `sender.rttvar` (µs -> ms) değerlerini de çıkar; (3) Güvenlik duvarı ICMP'yi filtrelediğinde hedef TCP portuna (`5201`/`443`/`80`) 4 ardışık gerçek TCP el sıkışma süresiyle gerçek RTT ve IPDV Jitter (`|t[i]-t[i-1]|`) ölç; `round(..., 2)` hassasiyeti koru (`0.04 ms` jitter `0.0` yuvarlanmasın). (Kaynak: `orchestrator`)
+- `[@touch-gui]` Hız testi canlı saha bulgusu (`speed_test_view.py:221,234-235`): `< 1.0 ms` RTT/Jitter değerlerini 2 ondalık basamakla (`0.42 ms`, `0.05 ms`) göster ki yerel Gigabit ağdaki milisaniye-altı jitter `--` veya `0.0` görünmesin; ayrıca iç ağda `iPerf3` ölçüldüğünde kart alt başlığında `res.host` hedefini önceliklendir. (Kaynak: `orchestrator`)
 - `[@net-backend]` Dalga 2 K.A.L.F.A. istemcisi için `docs/API_CONTRACT.md` (`schema_version: "0.4"`) üzerinde `TelemetryEnvelope`, 5 saha şeması (`autotest`, `rogue-dhcp`, `arp-conflict`, `snmp-summary`, `verify`), `policies/active` ve sakla-ve-ilet/OPSEC kuralları hazırlandı. (Kaynak: `kalfa-dss`)
 - `[@kalfa-dss]` Faz 0 OPSEC/API şemaları onaylandı; Faz 1'de `docs/API_CONTRACT.md:44,108,142,153,188,280` dokümantasyon MAC örneklerini resmi RFC 7042 tekil yayın bloğu (`00:00:5e:00:53:xx`) ile hizala. (Kaynak: `sec-audit`)
 
