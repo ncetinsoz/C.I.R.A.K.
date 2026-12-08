@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cirak"
-version = "0.4.0"
+version = "0.4.1"
 description = "Ç.I.R.A.K. - Çok Amaçlı İnceleme, Raporlama ve Ağ Keşif Cihazı (El Terminali GUI & Ağ Teşhis Motoru)"
 authors = [
     { name = "Nezih Çetinsöz" }

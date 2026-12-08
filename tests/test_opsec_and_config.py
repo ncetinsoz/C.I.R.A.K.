@@ -81,5 +81,6 @@ def test_config_load_user_settings_override_and_corrupt_fallback(tmp_path: Path)
 def test_pyproject_version_matches_package_version():
     pyproject_path = config.BASE_DIR / "pyproject.toml"
     parsed = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
-    assert parsed["project"]["version"] == "0.4.0"
+    assert parsed["project"]["version"] == "0.4.1"
+    assert __version__ == "0.4.1"
     assert parsed["project"]["version"] == __version__

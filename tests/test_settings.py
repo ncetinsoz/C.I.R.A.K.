@@ -117,7 +117,7 @@ def test_system_info_and_tactile_settings_widgets():
     assert app is not None
 
     specs = SystemInfoDialog.collect_system_specs()
-    assert "0.4.0" in specs["sw_version"]
+    assert "0.4.1" in specs["sw_version"]
     assert specs["hw_model"] != ""
     assert specs["ram_info"] != ""
     assert specs["disk_info"] != ""
